@@ -322,3 +322,53 @@ test("손해가 없었던 종목끼리는 가장 나빴던 경우의 등수가 �
   assert.deepEqual(r.items.map((it) => it.ranks.worst), [1, 1]);
   assert.deepEqual(r.items.map((it) => it.points.worst), [100, 100]);
 });
+
+test("2대1 분할이 반영되지 않은 종목은 그날 시세가 올랐어도 뺀다", () => {
+  const ok = steady("ok", "2016-01-04", "2026-12-10", 0.0003);
+  const split = steady("split", "2016-01-04", "2026-12-10", 0.0003);
+  const at = split.dates.indexOf("2024-10-10");
+  // 분할한 날 시세가 8% 올라서 전날의 0.54배가 된 경우
+  split.closes = split.closes.map((c, i) => (i >= at ? (c / 2) * 1.08 : c));
+  const r = analyze(market([ok, split]), SETTINGS);
+  assert.deepEqual(r.excluded.map((e) => [e.id, e.reason]), [["split", "suspect"]]);
+  // 하루에 30% 떨어진 것만으로는 빼지 않아요.
+  const crash = steady("crash", "2016-01-04", "2026-12-10", 0.0003);
+  crash.closes = crash.closes.map((c, i) => (i >= at ? c * 0.7 : c));
+  assert.deepEqual(analyze(market([ok, crash]), SETTINGS).excluded, []);
+});
+
+test("모두 조금씩만 분 기간에는 작은 수익률 차이가 큰 점수 차이로 부풀지 않는다", () => {
+  const a = steady("a", "2016-01-04", "2026-12-10", 0.00002);
+  const b = steady("b", "2016-01-04", "2026-12-10", 0.00001);
+  const r = analyze(market([a, b]), SETTINGS);
+  const [first, second] = r.items;
+  assert.equal(first.id, "a");
+  assert.ok(first.total.ret < 0.2);
+  // 100점 기준은 가장 많이 분 ETF의 수익률이지만, 20%보다 작으면 20%를 써요.
+  assert.equal(r.profitScale, 0.2);
+  assert.ok(Math.abs(first.points.profit - (first.total.ret / 0.2) * 100) < 1e-9);
+  assert.ok(first.points.profit - second.points.profit < 15);
+  // 많이 분 ETF가 있으면 그 ETF가 100점 기준이에요.
+  const big = analyze(market([a, steady("up", "2016-01-04", "2026-12-10", 0.0004)]), SETTINGS);
+  assert.equal(big.items[0].points.profit, 100);
+  assert.equal(big.profitScale, big.items[0].total.ret);
+});
+
+test("모두 손해면 불어난 점수는 모두 0점이고, 덜 잃은 쪽이 위", () => {
+  const r = analyze(market([steady("d1", "2016-01-04", "2026-12-10", -0.0004), steady("d2", "2016-01-04", "2026-12-10", -0.0001)]), SETTINGS);
+  assert.deepEqual(r.items.map((it) => it.id), ["d2", "d1"]);
+  assert.deepEqual(r.items.map((it) => it.points.profit), [0, 0]);
+  assert.deepEqual(r.items.map((it) => it.ranks.profit), [1, 2]);
+});
+
+test("worstFloor는 -1과 0 사이여야 한다", () => {
+  const m = market([steady("up", "2016-01-04", "2026-12-10", 0.0004)]);
+  assert.throws(() => analyze(m, { ...SETTINGS, worstFloor: -50 }), /worstFloor/);
+  assert.throws(() => analyze(m, { ...SETTINGS, worstFloor: 0 }), /worstFloor/);
+});
+
+test("순위를 못 낸 결과에도 가짜인지가 들어 있다", () => {
+  const r = analyze(market([]), SETTINGS);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.source, { id: "test", isFake: true });
+});

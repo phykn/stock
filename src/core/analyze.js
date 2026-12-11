@@ -12,7 +12,12 @@ const MIN_COVERAGE = 0.9;
 const MIN_OVERLAP_YEARS = 2;
 // 종가가 하루 사이에 이 배수보다 크게 뛰거나 그 역수보다 작게 떨어지면 "가격 기록이 이상한 ETF"로 보고 빼요.
 // 액면분할이 반영되지 않은 종가를 받았을 때 하루 만에 폭락한 것처럼 계산되는 일을 막아요.
-const MAX_DAILY_JUMP = 2;
+// 1.6이면 하루에 60% 넘게 뛰거나 37.5% 넘게 떨어진 날을 잡아요. 2대1 분할은 그날 시세가 올라도 잡히지만,
+// 3대2처럼 작은 분할은 이 방법으로 못 잡아요. 그래서 수정 종가를 받는 것이 기본이에요.
+const MAX_DAILY_JUMP = 1.6;
+// "얼마나 불었나" 점수의 100점 기준은 목록에서 가장 많이 분 ETF의 수익률이에요. 다만 그 값이 이보다 작으면
+// 이 값을 100점 기준으로 써요. 모두가 조금씩만 분 기간에 0.몇 %p 차이가 수십 점 차이로 부풀지 않게 해요.
+const MIN_PROFIT_SCALE = 0.2;
 
 /** 시세 묶음이 계산에 쓸 수 있는 모양인지 확인. 문제가 있으면 무엇이 문제인지 알려 주는 오류를 던져요. */
 export function validateMarket(market) {
@@ -56,7 +61,8 @@ function checkSettings(settings) {
   if (!(w.profit + w.steady + w.worst > 0)) throw new Error("순위 비중(weights)의 합이 0보다 커야 해요.");
   const finite = Number.isFinite;
   if (!finite(settings.dailyAmountKrw) || !(settings.dailyAmountKrw > 0)) throw new Error("매일 모으는 금액(dailyAmountKrw)은 0보다 큰 숫자여야 해요.");
-  if (!finite(settings.worstFloor) || !(settings.worstFloor < 0)) throw new Error("worstFloor는 0보다 작은 수익률이어야 해요(예: -0.5).");
+  if (!finite(settings.worstFloor) || !(settings.worstFloor < 0) || settings.worstFloor < -1)
+    throw new Error("worstFloor는 -1과 0 사이의 수익률이어야 해요(예: -50%는 -0.5).");
   if (!finite(settings.minHistoryYears) || settings.minHistoryYears < 0) throw new Error("minHistoryYears는 0 이상의 숫자여야 해요.");
   if (!finite(settings.maxWindowYears) || settings.maxWindowYears < 1) throw new Error("maxWindowYears는 1 이상의 숫자여야 해요.");
 }
@@ -93,13 +99,13 @@ function toRanks(values) {
 
 /**
  * 세 기준의 점수(0~100).
- * - profit: 목록에서 가장 많이 분 ETF를 100점으로 한 비율. 손해면 0점.
+ * - profit: 100점 기준(profitScale) 대비 수익률의 비율. 손해면 0점.
  * - steady: 시작 달을 바꿔 봤을 때 손해 없이 끝난 비율 그대로.
  * - worst : 가장 나빴던 경우가 손해 없음이면 100점, worstFloor(예: -50%) 이하면 0점.
  */
-function toPoints(item, bestRet, worstFloor) {
+function toPoints(item, profitScale, worstFloor) {
   return {
-    profit: bestRet > 0 ? clamp(item.total.ret / bestRet, 0, 1) * 100 : 0,
+    profit: clamp(item.total.ret / profitScale, 0, 1) * 100,
     steady: item.windows.okShare * 100,
     worst: isLoss(item.windows.worst.ret) ? clamp(1 - item.windows.worst.ret / worstFloor, 0, 1) * 100 : 100,
   };
@@ -113,6 +119,8 @@ function toPoints(item, bestRet, worstFloor) {
 export function analyze(market, settings) {
   validateMarket(market);
   checkSettings(settings);
+  // isFake: false가 분명히 적혀 있지 않으면 가짜로 봐요.
+  const source = { id: market.source?.id || "unknown", isFake: market.source?.isFake !== false };
   const amount = settings.dailyAmountKrw;
   const minHistoryYears = Math.max(MIN_OVERLAP_YEARS, settings.minHistoryYears);
   const excluded = [];
@@ -148,7 +156,7 @@ export function analyze(market, settings) {
   let skippedDays = 0;
   let fxLimited = null;
   for (;;) {
-    if (!pool.length) return { ok: false, reason: "no-eligible", excluded, minHistoryYears };
+    if (!pool.length) return { ok: false, source, reason: "no-eligible", excluded, minHistoryYears };
     const start = maxOf(pool.map((e) => e.krw.dates[0]));
     const end = minOf(pool.map((e) => e.krw.dates.at(-1)));
     const inPeriod = (d) => d >= start && d <= end;
@@ -181,7 +189,7 @@ export function analyze(market, settings) {
       pool = pool.filter((e) => !late.includes(e));
       continue;
     }
-    return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
+    return { ok: false, source, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
   }
   const eligible = pool;
 
@@ -210,12 +218,13 @@ export function analyze(market, settings) {
     };
   });
   const windowCount = items[0].windows.count;
-  if (!windowCount) return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
+  if (!windowCount) return { ok: false, source, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
 
   // 6) 세 기준을 0~100점으로 바꿔 비중대로 합쳐요.
   const weights = settings.weights;
   const weightSum = CRITERIA.reduce((s, c) => s + weights[c], 0);
-  const bestRet = maxOf(items.map((it) => it.total.ret));
+  // 100점 기준: 가장 많이 분 ETF의 수익률. 너무 작으면 MIN_PROFIT_SCALE을 써요.
+  const profitScale = Math.max(maxOf(items.map((it) => it.total.ret)), MIN_PROFIT_SCALE);
   const ranks = {
     profit: toRanks(items.map((it) => it.total.ret)),
     steady: toRanks(items.map((it) => it.windows.okShare)),
@@ -223,7 +232,7 @@ export function analyze(market, settings) {
     worst: toRanks(items.map((it) => (isLoss(it.windows.worst.ret) ? it.windows.worst.ret : 0))),
   };
   items.forEach((it, k) => {
-    it.points = toPoints(it, bestRet, settings.worstFloor);
+    it.points = toPoints(it, profitScale, settings.worstFloor);
     it.ranks = { profit: ranks.profit[k], steady: ranks.steady[k], worst: ranks.worst[k] };
     it.score = CRITERIA.reduce((s, c) => s + it.points[c] * weights[c], 0) / weightSum;
   });
@@ -233,7 +242,7 @@ export function analyze(market, settings) {
   return {
     ok: true,
     // 실제 시세라고 분명히 적혀 있지 않으면(isFake: false) 가짜로 다뤄요. 표시가 빠져서 가짜가 진짜처럼 보이는 일을 막아요.
-    source: { id: market.source?.id || "unknown", isFake: market.source?.isFake !== false },
+    source,
     amount,
     dates,
     // skippedDays: 겹치는 기간 안에서 일부 종목만 거래돼 계산에서 뺀 날 수
@@ -245,6 +254,7 @@ export function analyze(market, settings) {
     windowCount,
     weights,
     worstFloor: settings.worstFloor,
+    profitScale,
     minHistoryYears,
     items,
     excluded,

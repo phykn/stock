@@ -4,7 +4,25 @@
   "type": "module",
   "description": "매일 같은 원화 금액으로 ETF를 모았다면 어땠을지 비교해서, 뭘 모을지 참고하는 간단한 앱",
   "scripts": {
-    "test": "node --test",
-    "start": "python3 -m http.server 8000"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test && vitest run"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "@mui/x-charts": "^9.19.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

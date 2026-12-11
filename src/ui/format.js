@@ -30,11 +30,6 @@ export function formatKrwExact(amount) {
 
 const ORDINALS = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
 
-/** 1 → "첫 번째", 2 → "두 번째", … 11 → "11번째" */
-export function ordinal(n) {
-  return n >= 1 && n <= 10 ? `${ORDINALS[n - 1]} 번째` : `${n}번째`;
-}
-
 /** 그래프 눈금용 짧은 금액. 예) 5,000만, 1.25억 */
 export function formatKrwShort(amount) {
   if (amount === 0) return "0";
@@ -77,7 +72,8 @@ export function formatMonth(dateStr) {
 
 /** 8.27 → "8년 3개월" */
 export function formatSpan(years) {
-  const months = Math.round(years * 12);
+  // 2년 11.6개월을 "3년"이라고 하지 않게 내림해요.
+  const months = Math.floor(years * 12 + 1e-6);
   const y = Math.floor(months / 12);
   const m = months % 12;
   if (!y) return `${m}개월`;
