@@ -10,22 +10,47 @@ import { renderRanking, renderDetail, renderProblem } from "./ui/views.js";
 const root = document.getElementById("app");
 let result = null;
 let currentId = "";
+// 순위에서 종목을 눌러 들어오면서 브라우저 기록에 한 칸을 쌓았는지. 쌓았으면 돌아갈 때 그 칸을 되돌려요.
+let pushed = false;
 
 function show(id, { focus = false } = {}) {
   const item = result.ok ? result.items.find((it) => it.id === id) : null;
+  const cameFrom = currentId;
   currentId = item ? item.id : "";
   let view;
   if (!result.ok) view = renderProblem(result);
-  else if (item) view = renderDetail(result, item, { onBack: () => go("", { replace: true }) });
+  else if (item) view = renderDetail(result, item, { onBack: back });
   else view = renderRanking(result, SETTINGS, { onOpen: (next) => go(next) });
   root.replaceChildren(view);
-  document.title = item ? `${item.title} · 뭘 모을까?` : "뭘 모을까?";
-  if (focus) {
-    window.scrollTo(0, 0);
-    const heading = root.querySelector("h1");
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus({ preventScroll: true });
+  const fake = result.ok && result.source?.isFake !== false ? " (가짜 데이터)" : "";
+  document.title = item ? `${item.title} · 뭘 모을까?${fake}` : `뭘 모을까?${fake}`;
+  if (!focus) return;
+  // 자세히 보기에서 순위로 돌아오면 보던 줄로 되돌아가요.
+  const origin = !item && cameFrom ? root.querySelector(`.row[data-id="${cameFrom}"]`) : null;
+  if (origin) {
+    origin.focus({ preventScroll: true });
+    origin.scrollIntoView?.({ block: "center" });
+    return;
   }
+  window.scrollTo(0, 0);
+  const heading = root.querySelector("h1");
+  heading?.setAttribute("tabindex", "-1");
+  heading?.focus({ preventScroll: true });
+  root.scrollIntoView?.({ block: "start" });
+}
+
+function back() {
+  // 종목을 눌러 들어왔으면 브라우저의 뒤로 가기와 똑같이 한 칸 돌아가요(기록이 쌓이지 않게).
+  if (pushed) {
+    pushed = false;
+    try {
+      history.back();
+      return;
+    } catch {
+      /* 아래에서 화면만 바꿔요 */
+    }
+  }
+  go("", { replace: true });
 }
 
 function go(id, { replace = false } = {}) {
@@ -35,7 +60,10 @@ function go(id, { replace = false } = {}) {
   try {
     if (idFromHash() === id) return;
     if (replace) location.replace(`#${id}`);
-    else location.hash = id;
+    else {
+      location.hash = id;
+      pushed = idFromHash() === id;
+    }
   } catch {
     /* 주소를 못 바꿔도 화면은 이미 바뀌었어요 */
   }
@@ -67,7 +95,10 @@ async function start() {
   }
   const onNav = () => {
     const id = idFromHash();
-    if (id !== currentId) show(id, { focus: true });
+    if (id !== currentId) {
+      pushed = false;
+      show(id, { focus: true });
+    }
   };
   window.addEventListener("hashchange", onNav);
 }

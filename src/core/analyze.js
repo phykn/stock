@@ -10,6 +10,9 @@ const STALE_DAYS = 10;
 const MIN_COVERAGE = 0.9;
 // 비교하려면 겹치는 기간이 적어도 이만큼(년)은 있어야 해요.
 const MIN_OVERLAP_YEARS = 2;
+// 종가가 하루 사이에 이 배수보다 크게 뛰거나 그 역수보다 작게 떨어지면 "가격 기록이 이상한 ETF"로 보고 빼요.
+// 액면분할이 반영되지 않은 종가를 받았을 때 하루 만에 폭락한 것처럼 계산되는 일을 막아요.
+const MAX_DAILY_JUMP = 2;
 
 /** 시세 묶음이 계산에 쓸 수 있는 모양인지 확인. 문제가 있으면 무엇이 문제인지 알려 주는 오류를 던져요. */
 export function validateMarket(market) {
@@ -51,8 +54,11 @@ function checkSettings(settings) {
     if (!(w[c] >= 0) || !Number.isFinite(w[c])) throw new Error(`순위 비중(weights.${c})은 0 이상의 숫자여야 해요.`);
   }
   if (!(w.profit + w.steady + w.worst > 0)) throw new Error("순위 비중(weights)의 합이 0보다 커야 해요.");
-  if (!(settings.dailyAmountKrw > 0)) throw new Error("매일 모으는 금액(dailyAmountKrw)은 0보다 커야 해요.");
-  if (!(settings.worstFloor < 0)) throw new Error("worstFloor는 0보다 작은 수익률이어야 해요(예: -0.5).");
+  const finite = Number.isFinite;
+  if (!finite(settings.dailyAmountKrw) || !(settings.dailyAmountKrw > 0)) throw new Error("매일 모으는 금액(dailyAmountKrw)은 0보다 큰 숫자여야 해요.");
+  if (!finite(settings.worstFloor) || !(settings.worstFloor < 0)) throw new Error("worstFloor는 0보다 작은 수익률이어야 해요(예: -0.5).");
+  if (!finite(settings.minHistoryYears) || settings.minHistoryYears < 0) throw new Error("minHistoryYears는 0 이상의 숫자여야 해요.");
+  if (!finite(settings.maxWindowYears) || settings.maxWindowYears < 1) throw new Error("maxWindowYears는 1 이상의 숫자여야 해요.");
 }
 
 // 계산 오차로 생긴 아주 작은 음수(-0.0000000001 같은)를 손해로 세지 않게 해요.
@@ -61,6 +67,24 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const maxOf = (list) => list.reduce((a, b) => (a > b ? a : b));
 const minOf = (list) => list.reduce((a, b) => (a < b ? a : b));
 const daysBetween = (from, to) => yearsBetween(from, to) * 365.25;
+/** 가운데 값(개수가 짝수면 둘 중 큰 쪽). 문자열 날짜에도 써요. */
+const median = (list) => [...list].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[Math.floor(list.length / 2)];
+
+function hasJump(closes) {
+  for (let i = 1; i < closes.length; i++) {
+    const ratio = closes[i] / closes[i - 1];
+    if (ratio > MAX_DAILY_JUMP || ratio < 1 / MAX_DAILY_JUMP) return true;
+  }
+  return false;
+}
+
+/** 여러 날짜 목록에서, 모두가 겹치는 기간 안의 날짜 중 모두에 있는 날짜만. */
+function commonDates(lists) {
+  const start = maxOf(lists.map((l) => l[0]));
+  const end = minOf(lists.map((l) => l.at(-1)));
+  const sets = lists.slice(1).map((l) => new Set(l));
+  return lists[0].filter((d) => d >= start && d <= end && sets.every((set) => set.has(d)));
+}
 
 /** 값이 클수록 좋은 기준의 등수(1이 가장 좋음). 같은 값은 같은 등수. */
 function toRanks(values) {
@@ -92,54 +116,74 @@ export function analyze(market, settings) {
   const amount = settings.dailyAmountKrw;
   const minHistoryYears = Math.max(MIN_OVERLAP_YEARS, settings.minHistoryYears);
   const excluded = [];
-  const exclude = (e, reason) => excluded.push({ ...e.meta, reason, years: e.years, firstDate: e.krw.dates[0] || null });
+  const exclude = (e, reason) => excluded.push({ ...e.meta, reason, years: e.years, firstDate: e.raw[0] || null });
+  const drop = (test, reason) => {
+    pool = pool.filter((e) => !test(e) || (exclude(e, reason), false));
+  };
 
-  // 1) 원화 가격으로 바꿔요.
-  let pool = market.series.map((s) => {
-    const krw = toKrwPrices(s, market.fx);
-    return {
-      meta: { id: s.id, title: s.title || s.id, subtitle: s.subtitle || "" },
-      krw,
-      years: krw.dates.length >= 2 ? yearsBetween(krw.dates[0], krw.dates.at(-1)) : 0,
-    };
-  });
+  // 1) 원화 가격으로 바꿔요. years는 환율과 상관없이 가격 기록 자체의 길이예요.
+  let pool = market.series.map((s) => ({
+    meta: { id: s.id, title: s.title || s.id, subtitle: s.subtitle || "" },
+    raw: s.dates,
+    closes: s.closes,
+    krw: toKrwPrices(s, market.fx),
+    years: s.dates.length >= 2 ? yearsBetween(s.dates[0], s.dates.at(-1)) : 0,
+  }));
 
-  // 2) 기록이 없거나, 끊겼거나, 너무 짧은 종목은 순위에서 빼고 따로 알려 줘요.
-  pool = pool.filter((e) => e.krw.dates.length >= 2 || (exclude(e, "empty"), false));
+  // 2) 순위에 넣을 수 없는 종목은 빼고 이유와 함께 따로 알려 줘요.
+  drop((e) => e.raw.length < 2, "empty");
+  drop((e) => hasJump(e.closes), "suspect");
   if (pool.length) {
-    const newest = maxOf(pool.map((e) => e.krw.dates.at(-1)));
-    pool = pool.filter((e) => daysBetween(e.krw.dates.at(-1), newest) <= STALE_DAYS || (exclude(e, "stale"), false));
+    // 대부분의 종목보다 기록이 일찍 끊긴 종목
+    const usualLast = median(pool.map((e) => e.raw.at(-1)));
+    drop((e) => daysBetween(e.raw.at(-1), usualLast) > STALE_DAYS, "stale");
   }
-  pool = pool.filter((e) => e.years >= minHistoryYears || (exclude(e, "short"), false));
+  drop((e) => e.years < minHistoryYears, "short");
+  drop((e) => e.krw.dates.length < 2, "no-fx");
 
-  // 3) 모두가 함께 거래된 날만 남겨요(겹치는 기간). 빠진 날이 많은 종목이 있으면 빼고 다시 맞춰요.
+  // 3) 모두가 함께 거래된 날만 남겨요(겹치는 기간). 맞지 않는 종목이 있으면 빼고 다시 맞춰요.
   let dates = [];
-  let start = "";
+  let limitedBy = [];
+  let periodYears = 0;
+  let skippedDays = 0;
+  let fxLimited = null;
   for (;;) {
-    if (!pool.length) return { ok: false, reason: "no-eligible", excluded };
-    start = maxOf(pool.map((e) => e.krw.dates[0]));
+    if (!pool.length) return { ok: false, reason: "no-eligible", excluded, minHistoryYears };
+    const start = maxOf(pool.map((e) => e.krw.dates[0]));
     const end = minOf(pool.map((e) => e.krw.dates.at(-1)));
     const inPeriod = (d) => d >= start && d <= end;
-    const union = new Set(pool.flatMap((e) => e.krw.dates.filter(inPeriod)));
-    const sparse = pool.filter((e) => e.krw.dates.filter(inPeriod).length < union.size * MIN_COVERAGE);
+    // 다른 종목들에 비해 빠진 날이 많은 종목
+    const counts = pool.map((e) => e.krw.dates.filter(inPeriod).length);
+    const usualCount = median(counts);
+    const sparse = pool.filter((_, k) => counts[k] < usualCount * MIN_COVERAGE);
     if (sparse.length) {
       sparse.forEach((e) => exclude(e, "sparse"));
       pool = pool.filter((e) => !sparse.includes(e));
       continue;
     }
-    const sets = pool.map((e) => new Set(e.krw.dates));
-    dates = pool[0].krw.dates.filter((d) => inPeriod(d) && sets.every((set) => set.has(d)));
-    break;
+    dates = commonDates(pool.map((e) => e.krw.dates));
+    periodYears = dates.length >= 2 ? yearsBetween(dates[0], dates.at(-1)) : 0;
+    skippedDays = new Set(pool.flatMap((e) => e.krw.dates.filter(inPeriod))).size - dates.length;
+
+    // 환율 기록이 모자라서 계산에서 빠진 날이 있으면 알려 줘요.
+    const fxDropped = commonDates(pool.map((e) => e.raw)).length - dates.length;
+    fxLimited = fxDropped > 0 ? { droppedDays: fxDropped, start: market.fx.dates[0], end: market.fx.dates.at(-1) } : null;
+
+    // 겹치는 기간을 줄인(가장 늦게 시작한) 종목. 모두 같은 날 시작했으면 비워 둬요.
+    const firstDates = pool.map((e) => e.krw.dates[0]);
+    const late = firstDates.every((d) => d === firstDates[0]) ? [] : pool.filter((e) => e.krw.dates[0] === start);
+    limitedBy = late.map((e) => e.meta.title);
+
+    if (periodYears >= MIN_OVERLAP_YEARS) break;
+    // 겹치는 기간이 너무 짧으면 가장 늦게 시작한 종목을 빼고 다시 맞춰 봐요.
+    if (late.length && late.length < pool.length && !fxLimited) {
+      late.forEach((e) => exclude(e, "short"));
+      pool = pool.filter((e) => !late.includes(e));
+      continue;
+    }
+    return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
   }
   const eligible = pool;
-  const periodYears = dates.length >= 2 ? yearsBetween(dates[0], dates.at(-1)) : 0;
-
-  // 겹치는 기간을 줄인(가장 늦게 시작한) 종목. 모두 같은 날 시작했으면 비워 둬요.
-  const firstDates = eligible.map((e) => e.krw.dates[0]);
-  const limitedBy = firstDates.every((d) => d === firstDates[0])
-    ? []
-    : eligible.filter((e) => e.krw.dates[0] === start).map((e) => e.meta.title);
-  if (periodYears < MIN_OVERLAP_YEARS) return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy };
 
   // 4) "언제 시작했어도" 비교에 쓸 적립 기간. 겹치는 기간의 절반까지만, 최대 maxWindowYears년, 최소 1년.
   const windowYears = Math.max(1, Math.min(Math.floor(settings.maxWindowYears), Math.floor(periodYears / 2)));
@@ -166,7 +210,7 @@ export function analyze(market, settings) {
     };
   });
   const windowCount = items[0].windows.count;
-  if (!windowCount) return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy };
+  if (!windowCount) return { ok: false, reason: "short-overlap", excluded, periodYears, limitedBy, fxLimited, minHistoryYears };
 
   // 6) 세 기준을 0~100점으로 바꿔 비중대로 합쳐요.
   const weights = settings.weights;
@@ -175,7 +219,8 @@ export function analyze(market, settings) {
   const ranks = {
     profit: toRanks(items.map((it) => it.total.ret)),
     steady: toRanks(items.map((it) => it.windows.okShare)),
-    worst: toRanks(items.map((it) => it.windows.worst.ret)),
+    // 손해가 없었던 종목끼리는 점수(100점)가 같으니 등수도 같게 해요.
+    worst: toRanks(items.map((it) => (isLoss(it.windows.worst.ret) ? it.windows.worst.ret : 0))),
   };
   items.forEach((it, k) => {
     it.points = toPoints(it, bestRet, settings.worstFloor);
@@ -187,11 +232,15 @@ export function analyze(market, settings) {
 
   return {
     ok: true,
-    source: market.source || { id: "unknown", isFake: false },
+    // 실제 시세라고 분명히 적혀 있지 않으면(isFake: false) 가짜로 다뤄요. 표시가 빠져서 가짜가 진짜처럼 보이는 일을 막아요.
+    source: { id: market.source?.id || "unknown", isFake: market.source?.isFake !== false },
     amount,
     dates,
-    period: { start: dates[0], end: dates.at(-1), years: periodYears, days: dates.length },
+    // skippedDays: 겹치는 기간 안에서 일부 종목만 거래돼 계산에서 뺀 날 수
+    period: { start: dates[0], end: dates.at(-1), years: periodYears, days: dates.length, skippedDays },
     limitedBy,
+    // 환율 기록이 모자라 뺀 날이 있으면 { droppedDays, start, end }(환율 기록의 처음과 끝), 없으면 null
+    fxLimited,
     windowYears,
     windowCount,
     weights,

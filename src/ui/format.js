@@ -13,6 +13,7 @@ const NBSP = "\u00a0"; // 금액 중간에서 줄이 바뀌지 않게 하는 빈
 export function formatKrw(amount) {
   const sign = amount < 0 ? "-" : "";
   const abs = Math.round(Math.abs(amount));
+  if (abs === 0) return "0원";
   if (abs < 1_000_000 && abs % 10_000 !== 0) return `${sign}${comma(abs)}원`;
   const man = Math.round(abs / 10_000);
   const eok = Math.floor(man / 10_000);
@@ -20,6 +21,18 @@ export function formatKrw(amount) {
   if (!eok) return `${sign}${comma(rest)}만원`;
   if (!rest) return `${sign}${comma(eok)}억원`;
   return `${sign}${comma(eok)}억${NBSP}${comma(rest)}만원`;
+}
+
+/** 반올림하지 않는 금액(매일 모으는 금액처럼 정확히 보여야 하는 값). 예) 5만원 / 1,234,000원 */
+export function formatKrwExact(amount) {
+  return Math.round(amount) % 10_000 === 0 ? formatKrw(amount) : formatWon(amount);
+}
+
+const ORDINALS = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+
+/** 1 → "첫 번째", 2 → "두 번째", … 11 → "11번째" */
+export function ordinal(n) {
+  return n >= 1 && n <= 10 ? `${ORDINALS[n - 1]} 번째` : `${n}번째`;
 }
 
 /** 그래프 눈금용 짧은 금액. 예) 5,000만, 1.25억 */

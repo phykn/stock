@@ -9,8 +9,8 @@ export const FAKE_LAST_DAY = "2026-12-10";
 const SEED = 20261211;
 const DAYS_PER_YEAR = 260;
 
-// 가짜 종목의 성격. 목록의 몇 번째인지로만 정하고(실제 종목과 짝을 맞춘 게 아니에요),
-// 종목이 더 많으면 처음부터 다시 돌아가요.
+// 가짜 종목의 성격 여덟 가지. 어느 가짜 종목이 어느 성격을 받을지는 씨앗으로 섞어서 정해요.
+// 목록(src/etfs.js)의 순서나 실제 종목과는 아무 관계가 없어요. 종목이 더 많으면 같은 성격을 다시 써요.
 // mu: 1년에 기대하는 오름폭, sigma: 1년 출렁임, start: 상장일인 셈 치는 날, price: 첫 가격(달러)
 const PRESETS = [
   { mu: 0.1, sigma: 0.18, start: "2014-01-02", price: 180 },
@@ -80,8 +80,16 @@ export function makeFakeMarket(etfs) {
     fxValues.push(round(Math.exp(lx), 2));
   }
 
+  // 성격을 나눠 줄 순서를 섞어요(씨앗이 같으면 늘 같은 순서).
+  const order = PRESETS.map((_, i) => i);
+  const mix = mulberry32(SEED + 7);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(mix() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+
   const series = etfs.map((_, i) => {
-    const p = PRESETS[i % PRESETS.length];
+    const p = PRESETS[order[i % PRESETS.length]];
     const rand = mulberry32(SEED + 1000 * (i + 1));
     const startAt = dates.findIndex((d) => d >= p.start);
     const sDates = dates.slice(startAt);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyze, validateMarket } from "../src/core/analyze.js";
-import { dca } from "../src/core/dca.js";
+import { dca, rollingWindows } from "../src/core/dca.js";
 import { weekdays } from "../src/data/fake.js";
 
 const SETTINGS = {
@@ -202,4 +202,123 @@ test("minHistoryYears를 2보다 작게 적어도 2년으로 계산한다", () =
   assert.equal(r.ok, true);
   assert.equal(r.minHistoryYears, 2);
   assert.deepEqual(r.excluded.map((e) => [e.id, e.reason]), [["new", "short"]]);
+});
+
+/** 구간마다 하루 변화율이 다른 종목: parts = [[끝 날짜, 하루 변화율], ...] */
+function path(id, from, to, parts, first = 100) {
+  const dates = weekdays(from, to);
+  const closes = [];
+  let price = first;
+  let k = 0;
+  for (const d of dates) {
+    while (k < parts.length - 1 && d > parts[k][0]) k++;
+    closes.push(price);
+    price *= 1 + parts[k][1];
+  }
+  return { id, title: id, subtitle: "", dates, closes };
+}
+
+test("순위는 수익률이 아니라 종합 점수 순서: 더 많이 불었어도 중간에 크게 잃었으면 아래로 갈 수 있다", () => {
+  const calm = steady("calm", "2016-01-04", "2026-12-10", 0.0003);
+  // 오랫동안 내리다가 마지막 1년 반에 크게 오른 종목
+  const wild = path("wild", "2016-01-04", "2026-12-10", [["2025-06-30", -0.0004], ["2026-12-10", 0.003]]);
+  const r = analyze(market([calm, wild]), SETTINGS);
+  const item = (id) => r.items.find((it) => it.id === id);
+  assert.ok(item("wild").total.ret > item("calm").total.ret);
+  assert.deepEqual(r.items.map((it) => it.id), ["calm", "wild"]);
+  assert.ok(item("wild").windows.lossCount > 0);
+  // 가장 나빴던 구간은 정말 가장 나쁜 구간이다
+  const rets = rollingWindows(r.dates, item("wild").prices, 50_000, r.windowYears).map((w) => w.ret);
+  assert.equal(item("wild").windows.worst.ret, Math.min(...rets));
+  assert.ok(Math.max(...rets) > Math.min(...rets));
+  // 비중을 수익률에만 주면 순서가 뒤집힌다
+  const byProfit = analyze(market([calm, wild]), { ...SETTINGS, weights: { profit: 1, steady: 0, worst: 0 } });
+  assert.deepEqual(byProfit.items.map((it) => it.id), ["wild", "calm"]);
+  // 종합 점수 = 세 점수를 비중대로 합친 값(비중의 합이 1이 아니어도)
+  const w = { profit: 2, steady: 1, worst: 3 };
+  const mixed = analyze(market([calm, wild]), { ...SETTINGS, weights: w });
+  for (const it of mixed.items) {
+    const want = (it.points.profit * 2 + it.points.steady * 1 + it.points.worst * 3) / 6;
+    assert.ok(Math.abs(it.score - want) < 1e-9);
+  }
+});
+
+test("분할이 반영되지 않은 것처럼 하루에 값이 확 바뀐 종목은 뺀다", () => {
+  const ok = steady("ok", "2016-01-04", "2026-12-10", 0.0003);
+  const split = steady("split", "2016-01-04", "2026-12-10", 0.0003);
+  const at = split.dates.indexOf("2024-10-10");
+  split.closes = split.closes.map((c, i) => (i >= at ? c / 3 : c));
+  const r = analyze(market([ok, split]), SETTINGS);
+  assert.deepEqual(r.items.map((it) => it.id), ["ok"]);
+  assert.deepEqual(r.excluded.map((e) => [e.id, e.reason]), [["split", "suspect"]]);
+});
+
+test("환율 기록 때문에 기간이 줄면 결과에 적어 준다", () => {
+  const m = market([steady("a", "2016-01-04", "2026-12-10", 0.0003), steady("b", "2016-01-04", "2026-12-10", 0.0001)]);
+  assert.equal(analyze(m, SETTINGS).fxLimited, null);
+  const from = m.fx.dates.indexOf("2021-01-04");
+  m.fx.dates = m.fx.dates.slice(from);
+  m.fx.values = m.fx.values.slice(from);
+  const r = analyze(m, SETTINGS);
+  assert.equal(r.ok, true);
+  assert.equal(r.period.start, "2021-01-04");
+  assert.deepEqual(r.excluded, []); // 가격 기록은 길어서 "짧은 종목"으로 빠지지 않는다
+  assert.equal(r.fxLimited.start, "2021-01-04");
+  assert.equal(r.fxLimited.droppedDays, weekdays("2016-01-04", "2021-01-01").length);
+  // 환율이 2년도 안 되면 종목 탓으로 돌리지 않고 환율 때문이라고 알려 준다
+  const tiny = market([steady("a", "2016-01-04", "2026-12-10", 0.0003)]);
+  const cut = tiny.fx.dates.indexOf("2025-06-02");
+  tiny.fx.dates = tiny.fx.dates.slice(cut);
+  tiny.fx.values = tiny.fx.values.slice(cut);
+  const none = analyze(tiny, SETTINGS);
+  assert.equal(none.ok, false);
+  assert.equal(none.reason, "short-overlap");
+  assert.ok(none.fxLimited.droppedDays > 0);
+  assert.deepEqual(none.excluded, []);
+});
+
+test("끊긴 기록과 빠진 날은 대부분의 종목을 기준으로 판단한다", () => {
+  // 하나만 최신이고 나머지가 2주쯤 일찍 끝난 경우: 나머지를 다 빼지 않는다
+  const fresh = steady("fresh", "2016-01-04", "2026-12-10", 0.0003);
+  const others = ["a", "b", "c"].map((id) => steady(id, "2016-01-04", "2026-11-25", 0.0002));
+  const r = analyze(market([fresh, ...others]), SETTINGS);
+  assert.equal(r.items.length, 4);
+  assert.equal(r.period.end, "2026-11-25");
+  // 하나만 주말까지 매일 기록이 있는 경우: 평일만 있는 나머지를 "빠진 날이 많다"고 빼지 않는다
+  const everyDay = steady("everyday", "2016-01-04", "2026-12-10", 0.0002);
+  const all = [];
+  for (let t = Date.UTC(2016, 0, 4); t <= Date.UTC(2026, 11, 10); t += 86_400_000) all.push(new Date(t).toISOString().slice(0, 10));
+  everyDay.dates = all;
+  everyDay.closes = all.map((_, i) => 100 * 1.0002 ** i);
+  const r2 = analyze(market([everyDay, ...["a", "b", "c"].map((id) => steady(id, "2016-01-04", "2026-12-10", 0.0002))]), SETTINGS);
+  assert.equal(r2.items.length, 4);
+  assert.deepEqual(r2.excluded, []);
+});
+
+test("겹치는 날 중 일부 종목만 거래된 날 수를 알려 준다", () => {
+  const a = steady("a", "2018-01-01", "2026-12-10", 0.0003);
+  const b = steady("b", "2018-01-01", "2026-12-10", 0.0001);
+  for (const day of ["2020-06-15", "2021-03-03"]) {
+    const cut = b.dates.indexOf(day);
+    b.dates.splice(cut, 1);
+    b.closes.splice(cut, 1);
+  }
+  assert.equal(analyze(market([a, b]), SETTINGS).period.skippedDays, 2);
+});
+
+test("숫자가 아닌 설정은 받지 않고, 가짜 표시가 빠진 시세는 가짜로 다룬다", () => {
+  const good = market([steady("a", "2016-01-04", "2026-12-10", 0.0003)]);
+  assert.throws(() => analyze(good, { ...SETTINGS, maxWindowYears: undefined }), /maxWindowYears/);
+  assert.throws(() => analyze(good, { ...SETTINGS, minHistoryYears: NaN }), /minHistoryYears/);
+  assert.throws(() => analyze(good, { ...SETTINGS, dailyAmountKrw: Infinity }), /dailyAmountKrw/);
+  assert.throws(() => analyze(good, { ...SETTINGS, worstFloor: -Infinity }), /worstFloor/);
+  assert.equal(analyze({ ...good, source: undefined }, SETTINGS).source.isFake, true);
+  assert.equal(analyze({ ...good, source: { id: "x" } }, SETTINGS).source.isFake, true);
+  assert.equal(analyze({ ...good, source: { id: "api", isFake: false } }, SETTINGS).source.isFake, false);
+});
+
+test("손해가 없었던 종목끼리는 가장 나빴던 경우의 등수가 같다", () => {
+  const r = analyze(market([steady("a", "2016-01-04", "2026-12-10", 0.0004), steady("b", "2016-01-04", "2026-12-10", 0.0002)]), SETTINGS);
+  assert.deepEqual(r.items.map((it) => it.ranks.worst), [1, 1]);
+  assert.deepEqual(r.items.map((it) => it.points.worst), [100, 100]);
 });

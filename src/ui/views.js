@@ -5,9 +5,13 @@ import { h } from "./dom.js";
 import { createChart } from "./chart.js";
 import { reasonFor } from "./reason.js";
 import { dcaTimeline } from "../core/dca.js";
-import { formatKrw, formatWon, formatPct, formatDate, formatMonth, formatSpan, direction } from "./format.js";
+import { formatKrw, formatKrwExact, formatWon, formatPct, formatDate, formatMonth, formatSpan, direction, ordinal } from "./format.js";
 
-const isFake = (result) => Boolean(result.source?.isFake);
+// 실제 시세라고 분명히 적혀 있지 않으면 가짜로 다뤄요.
+const isFake = (result) => result.source?.isFake !== false;
+
+// 맨 위에 크게 보여 주려면, 시작 달을 바꿔 가며 모아 본 경우의 적어도 이 비율은 손해 없이 끝났어야 해요.
+const MIN_OK_SHARE_FOR_TOP = 0.5;
 
 /** 가짜 데이터일 때 화면마다 붙는 안내 띠 */
 function fakeBanner(result) {
@@ -46,10 +50,13 @@ function retSpan(ratio, cls = "") {
 
 /** 계산을 못 한 경우의 안내 화면 */
 export function renderProblem(result) {
-  let message = "비교할 수 있는 ETF가 없어요. 목록(src/etfs.js)과 아래 이유를 확인해 주세요.";
+  let message = result.excluded?.length
+    ? "비교할 수 있는 ETF가 없어요. 아래 이유를 확인해 주세요."
+    : "비교할 ETF가 없어요. 목록(src/etfs.js)에 ETF를 넣어 주세요.";
   if (result.reason === "short-overlap") {
-    message = "ETF들의 기록이 겹치는 기간이 2년보다 짧아서 비교하지 못했어요.";
-    if (result.limitedBy?.length) message += ` 가장 늦게 시작한 ETF(${result.limitedBy.join(", ")})를 목록에서 빼면 볼 수 있어요.`;
+    message = "함께 비교할 수 있는 기간이 너무 짧아서(2년 미만) 순위를 내지 못했어요.";
+    if (result.fxLimited) message += ` 환율 기록이 ${formatMonth(result.fxLimited.start)}부터 ${formatMonth(result.fxLimited.end)}까지만 있어요.`;
+    else if (result.limitedBy?.length) message += ` 가장 늦게 시작한 ETF는 ${result.limitedBy.join(", ")}예요.`;
   }
   return h(
     "main",
@@ -64,6 +71,8 @@ const EXCLUDED_REASONS = [
   ["short", (r) => `기록이 ${r.minHistoryYears ? `${r.minHistoryYears}년보다 ` : ""}짧아요`],
   ["stale", () => "기록이 다른 ETF보다 일찍 끊겼어요"],
   ["sparse", () => "기록이 빠진 날이 많아요"],
+  ["suspect", () => "가격이 하루에 절반 아래로 떨어지거나 두 배 넘게 뛴 날이 있어요(분할이 반영되지 않은 기록일 수 있어요)"],
+  ["no-fx", () => "같은 기간의 환율 기록이 없어요"],
   ["empty", () => "쓸 수 있는 기록이 없어요"],
 ];
 
@@ -82,15 +91,17 @@ function excludedNote(result) {
 /** 첫 화면: 모으기 좋았던 1~3위 + 전체 순위 */
 export function renderRanking(result, settings, { onOpen }) {
   const count = result.items.length;
-  const amount = formatKrw(result.amount);
+  const amount = formatKrwExact(result.amount);
   const fake = isFake(result);
   const pct = weightPercents(result.weights);
+  const anyProfit = result.items.some((it) => it.total.ret > 0);
 
-  // 위에 크게 보여 줄 ETF: 1위부터 차례로, 이익이 난 것만, 최대 topCount개.
+  // 위에 크게 보여 줄 ETF: 1위부터 차례로 최대 topCount개.
+  // 이익이 났고, 시작 달을 바꿔 가며 모아 본 경우의 절반 이상이 손해 없이 끝난 ETF만 보여 줘요.
   const wanted = Math.max(1, Math.floor(settings.topCount) || 1);
   const top = [];
   for (const it of result.items) {
-    if (top.length >= wanted || !(it.total.ret > 0)) break;
+    if (top.length >= wanted || !(it.total.ret > 0) || it.windows.okShare < MIN_OK_SHARE_FOR_TOP) break;
     top.push(it);
   }
 
@@ -104,7 +115,7 @@ export function renderRanking(result, settings, { onOpen }) {
             { class: `pick pick-${it.rank}` },
             h(
               "button",
-              { class: "pick-button", type: "button", onClick: () => onOpen(it.id) },
+              { class: "pick-button", type: "button", "data-id": it.id, onClick: () => onOpen(it.id) },
               h("span", { class: "stamp", "aria-hidden": "true" }, `${it.rank}위`),
               h(
                 "span",
@@ -123,7 +134,7 @@ export function renderRanking(result, settings, { onOpen }) {
           ),
         ),
       )
-    : h("p", { class: "problem" }, "이 기간에는 1위도 모아서 이익이 나지 않았어요. 아래 전체 순위를 참고하세요.");
+    : h("p", { class: "problem" }, "이번 비교에서는 크게 보여 줄 만큼 결과가 좋았던 ETF가 없었어요. 아래 전체 순위를 참고하세요.");
 
   return h(
     "main",
@@ -136,16 +147,17 @@ export function renderRanking(result, settings, { onOpen }) {
         "p",
         { class: "lede" },
         fake
-          ? `가짜 ETF ${count}개를 시장이 여는 날마다 ${amount}씩, ${formatSpan(result.period.years)} 동안 똑같이 모았다고 치고 비교했어요.`
-          : `ETF ${count}개를 ${periodText(result)} 시장이 여는 날마다 ${amount}씩 똑같이 모았다고 치고 비교했어요.`,
+          ? `가짜 ETF ${count}개를 시장이 열리는 날마다 ${amount}씩, ${formatSpan(result.period.years)} 동안 똑같이 모았다고 치고 비교했어요.`
+          : `ETF ${count}개를 ${periodText(result)} 시장이 열리는 날마다 ${amount}씩 똑같이 모았다고 치고 비교했어요.`,
       ),
     ),
     fakeBanner(result),
-    h("section", { class: "top" }, h("h2", {}, top.length > 1 ? "모으기 좋았던 ETF" : "가장 모으기 좋았던 ETF"), podium),
+    h("section", { class: "top" }, h("h2", {}, top.length === 1 ? "가장 모으기 좋았던 ETF" : "모으기 좋았던 ETF"), podium),
     h(
       "section",
       { class: "ledger" },
       h("h2", {}, "전체 순위"),
+      h("p", { class: "ledger-note" }, "수익률 순서가 아니라, 세 가지를 합친 종합 점수(100점 만점) 순서예요."),
       h(
         "ol",
         { class: "rows" },
@@ -155,13 +167,14 @@ export function renderRanking(result, settings, { onOpen }) {
             {},
             h(
               "button",
-              { class: "row", type: "button", onClick: () => onOpen(it.id) },
+              { class: "row", type: "button", "data-id": it.id, onClick: () => onOpen(it.id) },
               h("span", { class: "row-rank" }, String(it.rank), h("span", { class: "visually-hidden" }, "위, ")),
               h(
                 "span",
                 { class: "row-main" },
                 h("span", { class: "row-name" }, it.title, fakeTag(result)),
-                h("span", { class: "row-sub" }, it.subtitle ? `${it.subtitle} · ` : "", `지금 ${formatKrw(it.total.value)}`),
+                it.subtitle ? h("span", { class: "row-sub" }, it.subtitle) : null,
+                h("span", { class: "row-sub" }, `종합 ${Math.round(it.score)}점 · 지금 ${formatKrw(it.total.value)}`),
               ),
               h("span", { class: "visually-hidden" }, ", 수익률 "),
               retSpan(it.total.ret, "row-ret"),
@@ -173,8 +186,11 @@ export function renderRanking(result, settings, { onOpen }) {
       h(
         "p",
         { class: "ledger-note" },
-        `넣은 돈은 모두 ${formatKrw(result.items[0].total.invested)}으로 같아요. 수익은 빨강, 손해는 파랑이에요.`,
+        `넣은 돈은 모두 ${formatKrw(result.items[0].total.invested)}으로 같고, "지금"은 ${formatDate(result.period.end)} 기준이에요. 수익은 빨강, 손해는 파랑이에요.`,
         result.limitedBy.length ? ` 비교 기간(${formatSpan(result.period.years)})은 가장 늦게 시작한 ${result.limitedBy.join(", ")}에 맞췄어요.` : "",
+        result.fxLimited
+          ? ` 환율 기록이 ${formatMonth(result.fxLimited.start)}부터 ${formatMonth(result.fxLimited.end)}까지만 있어서, 환율이 없는 ${result.fxLimited.droppedDays}일은 계산에서 뺐어요.`
+          : "",
       ),
     ),
     excludedNote(result),
@@ -185,15 +201,21 @@ export function renderRanking(result, settings, { onOpen }) {
       h(
         "ul",
         {},
-        h("li", {}, `모든 ETF를 같은 규칙으로 계산해요. 시장이 여는 날마다 ${amount}어치씩, 달러 가격에 그날 환율을 곱한 원화 가격으로 샀다고 쳐요.`),
+        h("li", {}, `모든 ETF를 같은 규칙으로 계산해요. 시장이 열리는 날마다 ${amount}어치씩, 달러 가격에 그날 환율을 곱한 원화 가격으로 샀다고 쳐요. 1주가 안 되는 만큼도 살 수 있다고 봐요.`),
         h(
           "li",
           {},
-          `비교 기간은 모든 ETF의 기록이 겹치는 ${periodText(result)}예요.`,
+          `비교 기간은 모든 ETF의 기록이 겹치는 ${formatMonth(result.period.start)}부터 ${formatMonth(result.period.end)}까지, ${formatSpan(result.period.years)}이에요.`,
           result.limitedBy.length ? ` 가장 늦게 시작한 ${result.limitedBy.join(", ")}에 맞췄어요.` : "",
           " 모든 ETF가 함께 거래된 날만 계산해요.",
+          result.period.skippedDays ? ` 일부 ETF만 거래된 ${result.period.skippedDays}일은 뺐어요.` : "",
         ),
-        h("li", {}, `얼마나 불었나(비중 ${pct.profit}%): 비교 기간 내내 모았을 때의 수익률이에요. 목록에서 가장 많이 분 ETF가 100점, 손해면 0점이에요.`),
+        h(
+          "li",
+          {},
+          `얼마나 불었나(비중 ${pct.profit}%): 비교 기간 내내 모았을 때의 수익률이에요. `,
+          anyProfit ? "목록에서 가장 많이 불어난 ETF가 100점, 손해면 0점이에요." : "이익이 나야 점수가 있는데, 이번에는 이익이 난 ETF가 없어서 모두 0점이에요.",
+        ),
         h(
           "li",
           {},
@@ -204,9 +226,14 @@ export function renderRanking(result, settings, { onOpen }) {
           {},
           `가장 나빴던 ${result.windowYears}년(비중 ${pct.worst}%): 그 ${result.windowCount}번 중 결과가 가장 나빴던 경우예요. 손해가 없으면 100점, ${formatPct(result.worstFloor)} 이하면 0점이에요.`,
         ),
-        h("li", {}, "세 점수를 비중대로 합친 종합 점수(100점 만점)가 높은 순서예요. 종합 점수는 자세히 보기에 나와요."),
+        h("li", {}, "세 점수를 비중대로 합친 종합 점수(100점 만점)가 높은 순서예요."),
+        h(
+          "li",
+          {},
+          `맨 위에 크게 보여 주는 ETF는 1위부터 차례로 최대 ${wanted}개예요. 이익이 났고, ${result.windowYears}년씩 모아 본 ${result.windowCount}번 중 절반 이상이 손해 없이 끝난 ETF만 보여 줘요.`,
+        ),
         h("li", {}, `시작하는 달을 바꿔 본 ${result.windowCount}번은 서로 기간이 많이 겹쳐요. 서로 다른 ${result.windowCount}번의 경험이라기보다 같은 시기를 조금씩 옮겨 본 것이에요.`),
-        h("li", {}, "간단히 참고하는 용도라 수수료와 세금은 계산에 넣지 않았어요."),
+        h("li", {}, "간단히 참고하는 용도라 수수료와 세금은 계산에 넣지 않았어요. 배당은 따로 더하지 않고, 배당이 반영된 가격을 쓴다고 봐요."),
       ),
     ),
     footnote(result, "rank"),
@@ -229,7 +256,7 @@ export function renderDetail(result, item, { onBack }) {
   const gain = item.total.value - item.total.invested;
   const w = item.windows;
   const ok = w.count - w.lossCount;
-  const rankLine = (key) => `${count}개 중 ${item.ranks[key]}번째 · ${Math.round(item.points[key])}점`;
+  const rankLine = (key) => `좋은 순서로 ${count}개 중 ${ordinal(item.ranks[key])} · ${Math.round(item.points[key])}점`;
 
   return h(
     "main",
@@ -246,7 +273,7 @@ export function renderDetail(result, item, { onBack }) {
     h(
       "section",
       { class: "hero" },
-      h("p", { class: "hero-label" }, `${formatDate(result.period.start)}부터 시장이 여는 날마다 ${formatKrw(result.amount)}씩 모았다면`),
+      h("p", { class: "hero-label" }, fakeTag(result), `${formatDate(result.period.start)}부터 시장이 열리는 날마다 ${formatKrwExact(result.amount)}씩 모았다면`),
       h(
         "p",
         { class: "hero-flow" },
@@ -277,8 +304,8 @@ export function renderDetail(result, item, { onBack }) {
         tile(
           "평균 매수가",
           formatWon(item.total.avgCost),
-          `1주를 평균 이 값에 산 셈이에요. 지금 가격은 ${formatWon(item.total.lastPrice)}.`,
-          `얼마나 불었나: ${rankLine("profit")}`,
+          `1주를 평균 이 값에 산 셈이에요. 지금 가격은 ${formatWon(item.total.lastPrice)}이에요. 둘 다 원화로 바꾼 값이에요.`,
+          `불어난 정도: ${rankLine("profit")}`,
         ),
         tile(
           "언제 시작했어도 괜찮았나",

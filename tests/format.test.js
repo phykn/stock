@@ -1,11 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatKrw, formatKrwShort, formatWon, formatPct, formatDate, formatMonth, formatSpan, direction } from "../src/ui/format.js";
+import { formatKrw, formatKrwExact, formatKrwShort, formatWon, ordinal, formatPct, formatDate, formatMonth, formatSpan, direction } from "../src/ui/format.js";
 import { reasonFor } from "../src/ui/reason.js";
 import { niceStep } from "../src/ui/chart.js";
 
 test("금액", () => {
+  assert.equal(formatKrw(0), "0원");
   assert.equal(formatKrw(9_500), "9,500원");
+  assert.equal(formatKrwExact(50_000), "5만원");
+  assert.equal(formatKrwExact(1_234_000), "1,234,000원");
+  assert.equal(formatKrw(1_234_000), "123만원");
+  assert.equal(ordinal(1), "첫 번째");
+  assert.equal(ordinal(3), "세 번째");
+  assert.equal(ordinal(12), "12번째");
   assert.equal(formatKrw(15_000), "15,000원");
   assert.equal(formatKrw(50_000), "5만원");
   assert.equal(formatKrw(999_999), "999,999원");
@@ -56,15 +63,21 @@ test("이유 한 줄", () => {
   };
   // 가장 큰 장점 하나 + 조심할 점 하나. 카드에 크게 나오는 수익률 숫자는 되풀이하지 않아요.
   assert.equal(say({ profit: 1, steady: 3, worst: 2 }), "같은 기간에 가장 많이 불었어요. 다만 가장 나빴던 3년에는 -10%였어요.");
-  assert.equal(say({ profit: 2, steady: 1, worst: 3 }), "손해 없이 끝난 적이 가장 많았어요(10번 중 8번). 다만 가장 나빴던 3년에는 -10%였어요.");
-  assert.equal(say({ profit: 2, steady: 2, worst: 1 }), "가장 나빴던 3년의 손해가 가장 작았어요(-10%). 다만 10번 중 2번은 손해로 끝났어요.");
+  assert.equal(say({ profit: 2, steady: 1, worst: 3 }), "3년씩 모아 본 10번 중 손해 없이 끝난 게 8번으로 가장 많았어요. 다만 가장 나빴던 3년에는 -10%였어요.");
+  assert.equal(say({ profit: 2, steady: 2, worst: 1 }), "가장 나빴던 3년의 손해가 가장 작았어요(-10%). 다만 3년씩 모아 본 10번 중 2번은 손해로 끝났어요.");
   // 1등인 기준이 없으면 가장 순위가 좋은 기준을 풀어서 말해요.
-  assert.equal(say({ profit: 2, steady: 3, worst: 4 }), "5개 중 2번째로 많이 불었어요. 다만 가장 나빴던 3년에는 -10%였어요.");
-  assert.equal(say({ profit: 4, steady: 2, worst: 3 }), "손해 없이 끝난 적이 5개 중 2번째로 많았어요(10번 중 8번). 다만 가장 나빴던 3년에는 -10%였어요.");
-  // 손해로 끝난 적이 없으면 조심할 점 없이 장점만
+  assert.equal(say({ profit: 2, steady: 3, worst: 4 }), "5개 중 두 번째로 많이 불었어요. 다만 가장 나빴던 3년에는 -10%였어요.");
+  assert.equal(say({ profit: 4, steady: 2, worst: 3 }), "3년씩 모아 본 10번 중 손해 없이 끝난 게 8번으로, 5개 중 두 번째로 많았어요. 다만 가장 나빴던 3년에는 -10%였어요.");
+  assert.equal(say({ profit: 2, steady: 2, worst: 2 }), "세 가지 기준 모두 5개 중 두 번째로 좋았어요. 다만 가장 나빴던 3년에는 -10%였어요.");
+  // 손해로 끝난 경우가 절반을 넘으면 그 횟수를 조심할 점으로 말해요.
+  const risky = { windows: { count: 10, lossCount: 6, worst: { ret: -0.3 } } };
+  assert.equal(say({ profit: 1, steady: 4, worst: 5 }, risky), "같은 기간에 가장 많이 불었어요. 다만 3년씩 모아 본 10번 중 6번은 손해로 끝났어요.");
+  // 이익은 났지만 꼴찌면 장점처럼 말하지 않아요.
+  assert.match(say({ profit: 5, steady: 5, worst: 5 }), /^이익은 났지만 5개 중 가장 적게 불었어요\./);
+  // 손해로 끝난 적이 없으면 조심할 점 없이 장점만. 무엇을 확인한 것인지(몇 년씩, 몇 번) 같이 말해요.
   const clean = { windows: { count: 10, lossCount: 0, worst: { ret: 0.04 } } };
-  assert.equal(say({ profit: 1, steady: 1, worst: 1 }, clean), "같은 기간에 가장 많이 불었어요. 언제 시작했어도 손해 없이 끝났어요.");
-  assert.equal(say({ profit: 3, steady: 1, worst: 2 }, clean), "언제 시작했어도 손해 없이 끝났어요.");
+  assert.equal(say({ profit: 1, steady: 1, worst: 1 }, clean), "같은 기간에 가장 많이 불었어요. 어느 달에 시작했어도 3년 모으면 손해 없이 끝났어요(10번 모두).");
+  assert.equal(say({ profit: 3, steady: 1, worst: 2 }, clean), "어느 달에 시작했어도 3년 모으면 손해 없이 끝났어요(10번 모두).");
   // 같은 기준의 1등이 또 있으면 "공동으로"
   assert.match(say({ profit: 1, steady: 3, worst: 2 }, {}, [{ ranks: { profit: 1, steady: 9, worst: 9 } }]), /공동으로 가장 많이 불었어요/);
   // 이익이 없었으면 많이 불었다고 말하지 않아요.

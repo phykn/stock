@@ -28,8 +28,10 @@ export function createChart(data) {
   const last = n - 1;
 
   const plot = h("div", { class: "chart-plot" });
-  const tip = h("div", { class: "chart-tip", hidden: true, "aria-live": "polite", "aria-atomic": "true" });
-  plot.append(tip);
+  const tip = h("div", { class: "chart-tip", hidden: true });
+  // 키보드로 날짜를 옮길 때만 화면 낭독기에 읽어 주는 칸(마우스를 움직일 때마다 읽지 않게 따로 둬요).
+  const spoken = h("p", { class: "visually-hidden", "aria-live": "polite", "aria-atomic": "true" });
+  plot.append(tip, spoken);
 
   const figure = h(
     "figure",
@@ -111,7 +113,7 @@ export function createChart(data) {
           (fake ? "가짜 데이터. " : "") +
           `${formatDate(dates[0])}부터 ${formatDate(dates[last])}까지 넣은 돈과 평가 금액 그래프. ` +
           `마지막 날 넣은 돈 ${formatKrw(invested[last])}, 평가 금액 ${formatKrw(value[last])}. ` +
-          "왼쪽·오른쪽 화살표 키로 날짜별 값을 볼 수 있어요.",
+          "왼쪽·오른쪽 화살표 키로 한 달쯤씩 옮겨 가며 값을 볼 수 있어요. 아래 표에도 같은 숫자가 있어요.",
       },
       grid,
       ticks,
@@ -133,12 +135,17 @@ export function createChart(data) {
     });
     next.addEventListener("blur", hide);
     next.addEventListener("keydown", (ev) => {
-      const jump = Math.max(1, Math.round(n / 100));
+      // 한 번에 거래일 21일(한 달쯤)씩. 기록이 짧으면 더 잘게 옮겨요.
+      const jump = Math.max(1, Math.min(21, Math.round(n / 20)));
       const moves = { ArrowLeft: -jump, ArrowRight: jump, Home: -n, End: n };
       if (ev.key === "Escape") return hide();
       if (!(ev.key in moves)) return;
       ev.preventDefault();
-      show(Math.min(last, Math.max(0, (active ?? last) + moves[ev.key])));
+      const i = Math.min(last, Math.max(0, (active ?? last) + moves[ev.key]));
+      show(i);
+      spoken.textContent =
+        `${fake ? "가짜 데이터. " : ""}${formatDate(dates[i])}, 평가 금액 ${formatKrw(value[i])}, 넣은 돈 ${formatKrw(invested[i])}, ` +
+        `수익률 ${formatPct(value[i] / invested[i] - 1)}`;
     });
 
     // 다시 그려도 보고 있던 날짜와 키보드 초점은 그대로 둬요.
@@ -154,7 +161,9 @@ export function createChart(data) {
 
   function indexAt(ev) {
     const box = svg.getBoundingClientRect();
-    const ratio = (ev.clientX - box.left - PAD.left) / geom.innerW;
+    // 그림이 줄어들어 보일 때(아주 좁은 화면)도 누른 자리와 날짜가 맞도록 비율을 되돌려요.
+    const scale = box.width ? geom.width / box.width : 1;
+    const ratio = ((ev.clientX - box.left) * scale - PAD.left) / geom.innerW;
     return Math.min(last, Math.max(0, Math.round(ratio * last)));
   }
 
@@ -174,9 +183,9 @@ export function createChart(data) {
 
     const ret = value[i] / invested[i] - 1;
     tip.replaceChildren(
-      h("p", { class: "tip-date" }, formatDate(dates[i])),
-      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-value" }), h("b", {}, formatKrw(value[i])), " 평가 금액"),
-      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-invested" }), h("b", {}, formatKrw(invested[i])), " 넣은 돈"),
+      h("p", { class: "tip-date" }, formatDate(dates[i]), fake ? h("span", { class: "fake-tag" }, "가짜") : null),
+      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-value" }), "평가 금액 ", h("b", {}, formatKrw(value[i]))),
+      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-invested" }), "넣은 돈 ", h("b", {}, formatKrw(invested[i]))),
       h("p", { class: `tip-ret ${direction(ret)}` }, formatPct(ret)),
     );
     tip.hidden = false;
@@ -215,7 +224,7 @@ export function createChart(data) {
 }
 
 /** 그래프의 숫자를 표로도 볼 수 있게: 해마다 마지막 거래일 기준 */
-function yearTable({ dates, invested, value }) {
+function yearTable({ dates, invested, value, fake = false }) {
   const rows = [];
   for (let i = 0; i < dates.length; i++) {
     const isYearEnd = i === dates.length - 1 || dates[i + 1].slice(0, 4) !== dates[i].slice(0, 4);
@@ -235,7 +244,7 @@ function yearTable({ dates, invested, value }) {
   return h(
     "details",
     { class: "chart-table" },
-    h("summary", {}, "해마다 숫자로 보기"),
+    h("summary", {}, "해마다 숫자로 보기", fake ? h("span", { class: "fake-tag" }, "가짜") : null),
     h(
       "div",
       { class: "table-scroll" },

@@ -55,3 +55,14 @@ test("기본 설정으로 순위가 계산된다", () => {
     assert.ok(Math.abs(it.total.ret - (it.total.lastPrice / it.total.avgCost - 1)) < 1e-12);
   }
 });
+
+test("기본 가짜 데이터의 순위가 바뀌면 알 수 있게 적어 둔다", () => {
+  const r = analyze(makeFakeMarket(ETFS), SETTINGS);
+  assert.deepEqual(
+    r.items.map((it) => [it.title, Number(it.total.ret.toFixed(4)), Math.round(it.score)]),
+    [["가짜 E",0.8067,84],["가짜 B",0.6042,75],["가짜 C",0.9088,69],["가짜 G",0.1776,33],["가짜 A",-0.0087,25],["가짜 F",-0.2507,13],["가짜 H",-0.4512,1]],
+  );
+  assert.deepEqual(r.excluded.map((e) => [e.title, e.reason]), [["가짜 D","short"]]);
+  assert.equal(r.period.start, "2018-09-03");
+  assert.equal(r.windowCount, 64);
+});
