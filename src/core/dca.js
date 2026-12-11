@@ -62,7 +62,7 @@ export function dca(prices, amount, from = 0, to = prices.length - 1) {
   return { buys, invested, shares, avgCost, lastPrice, value, ret: value / invested - 1 };
 }
 
-/** 날짜별 누적: 그날까지 넣은 돈과 그날의 평가 금액. 그래프용. */
+/** 날짜별 누적: 그날까지 넣은 돈과 그날의 가치. 그래프용. */
 export function dcaTimeline(prices, amount) {
   const invested = new Array(prices.length);
   const value = new Array(prices.length);

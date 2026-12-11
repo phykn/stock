@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Accordion from "@mui/material/Accordion";
 import AccordionDetails from "@mui/material/AccordionDetails";
 import AccordionSummary from "@mui/material/AccordionSummary";
+import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
@@ -13,23 +15,30 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
-import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import ArrowBack from "@mui/icons-material/ArrowBack";
-import ArrowForward from "@mui/icons-material/ArrowForward";
 import ExpandMore from "@mui/icons-material/ExpandMore";
-import SavingsOutlined from "@mui/icons-material/SavingsOutlined";
-import SellOutlined from "@mui/icons-material/SellOutlined";
-import Shield from "@mui/icons-material/Shield";
-import Umbrella from "@mui/icons-material/Umbrella";
+import HelpOutline from "@mui/icons-material/HelpOutlineOutlined";
 import { dcaTimeline } from "../core/dca.js";
-import { direction, formatDate, formatKrw, formatKrwExact, formatMonth, formatPct, formatWon } from "./format.js";
-import { FakeChip, Meters, MetersLegend, Ret } from "./parts.jsx";
-import { footnote, isFake, yearRows } from "./texts.js";
+import { direction, formatKrw, formatKrwExact, formatMonth, formatPct, formatSpan, formatWon } from "./format.js";
 import HowDialog from "./HowDialog.jsx";
+import { CRITERIA, FakeChip, MoneyRow, Ret, Stars, starsOf } from "./parts.jsx";
+import { footnote, isFake, yearRows } from "./texts.js";
+import { cardSx } from "./theme.js";
 import ValueChart from "./ValueChart.jsx";
 
-/** 둘째 화면: ETF 하나를 그래프 하나와 숫자 몇 개로 */
-export default function Detail({ result, item, topCount, onBack }) {
+// 표의 첫 칸과 마지막 칸은 카드 안쪽 여백에 맞춰요. "&&"는 표 전체에 준 좁은 여백보다 앞서게 해요.
+const FIRST = { "&&": { pl: 2.5 }, whiteSpace: "nowrap" };
+const LAST = { "&&": { pr: 2.5 } };
+
+/** 둘째 화면: ETF 하나를 숫자 몇 개와 그래프 하나, 별점 세 줄로 */
+/** "언제 시작해도 괜찮았나"를 한 줄로. 0번이나 전부일 때는 "모두"로 말해요. */
+export function steadyFact(years, count, okCount) {
+  if (okCount <= 0) return `${years}년씩 모아 본 ${count}번 모두 손해로 끝났어요`;
+  if (okCount >= count) return `${years}년씩 모아 본 ${count}번 모두 손해 없이 끝났어요`;
+  return `${years}년씩 모아 본 ${count}번 중 ${okCount}번은 손해 없이 끝났어요`;
+}
+
+export default function Detail({ result, item, onBack }) {
   const [howOpen, setHowOpen] = useState(false);
   const heading = useRef(null);
   useEffect(() => {
@@ -40,7 +49,22 @@ export default function Detail({ result, item, topCount, onBack }) {
   const timeline = useMemo(() => dcaTimeline(item.prices, result.amount), [item, result.amount]);
   const rows = useMemo(() => yearRows(result.dates, timeline.invested, timeline.value), [result.dates, timeline]);
   const w = item.windows;
-  const endDate = formatDate(result.period.end);
+  const dir = direction(item.total.ret);
+  // 세 기준마다 별점 옆에 붙이는 한마디
+  const years = result.windowYears;
+  const facts = {
+    profit: (
+      <>
+        처음부터 끝까지 모아 <Ret value={item.total.ret} variant="inherit" />
+      </>
+    ),
+    steady: steadyFact(years, w.count, w.count - w.lossCount),
+    worst: (
+      <>
+        가장 나빴던 {years}년은 <Ret value={w.worst.ret} variant="inherit" /> ({formatMonth(w.worst.start)} 시작)
+      </>
+    ),
+  };
 
   return (
     <Stack component="main" spacing={2}>
@@ -49,11 +73,11 @@ export default function Detail({ result, item, topCount, onBack }) {
           <ArrowBack />
         </IconButton>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="h5" component="h1" noWrap tabIndex={-1} ref={heading} sx={{ outline: "none" }}>
+          <Typography variant="h5" component="h1" tabIndex={-1} ref={heading} sx={{ outline: "none", overflowWrap: "anywhere" }}>
             {item.title}
           </Typography>
           {item.subtitle && (
-            <Typography variant="caption" color="textSecondary" noWrap component="div">
+            <Typography variant="caption" color="textSecondary" component="div" sx={{ overflowWrap: "anywhere" }}>
               {item.subtitle}
             </Typography>
           )}
@@ -61,61 +85,79 @@ export default function Detail({ result, item, topCount, onBack }) {
         {isFake(result) && <FakeChip />}
       </Stack>
 
-      <Paper variant="outlined" sx={{ p: 2 }}>
-        <Typography variant="body2" color="textSecondary">
-          {result.items.length}개 중 {item.rank}위 · 종합 {Math.round(item.score)}점
-        </Typography>
-        <Ret value={item.total.ret} variant="h3" component="p" />
-        <Box sx={{ mt: 1 }}>
-          <Meters points={item.points} />
-          <MetersLegend onClick={() => setHowOpen(true)} />
-        </Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap", mt: 1 }}>
-          <Money Icon={SavingsOutlined} label="넣은 돈" value={formatKrw(item.total.invested)} />
-          <ArrowForward color="action" aria-hidden="true" />
-          <Money Icon={AccountBalanceWalletOutlined} label="평가 금액" value={formatKrw(item.total.value)} />
+      <Paper sx={[cardSx, { p: 2.5, pb: 1 }]}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+          <Typography variant="body2" color="textSecondary">
+            {result.items.length}개 중 {item.rank}위
+          </Typography>
+          <Stars score={item.score} size="medium" showScore />
         </Stack>
-        <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 1 }}>
-          {formatDate(result.period.start)}부터 {endDate}까지 장이 열리는 날마다 {formatKrwExact(result.amount)}
+        <Ret value={item.total.ret} variant="h3" component="p" />
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
+          매일 {formatKrwExact(result.amount)}씩 {formatSpan(result.period.years)} 모았다면
         </Typography>
+        <MoneyRow invested={formatKrw(item.total.invested)} value={formatKrw(item.total.value)} color={`${dir}.main`} />
+        {/* 바로 위 두 금액의 점선·실선 표시가 그래프의 범례 노릇을 해요. */}
+        <Box role="group" aria-label={`${item.title}: 넣은 돈과 지금 가치 그래프`} sx={{ mx: -1.5, mt: 1.5 }}>
+          <ValueChart dates={result.dates} invested={timeline.invested} value={timeline.value} hideLegend />
+        </Box>
       </Paper>
 
-      <Paper variant="outlined" sx={{ p: 1 }} component="section" aria-label={`${item.title}: 넣은 돈과 평가 금액 그래프`}>
-        <ValueChart dates={result.dates} invested={timeline.invested} value={timeline.value} />
+      <Paper sx={[cardSx, { p: 2.5, pb: 1 }]} component="section" aria-labelledby="why-title">
+        <Typography id="why-title" variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1 }}>
+          별점은 이렇게 나왔어요
+        </Typography>
+        <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", p: 0, m: 0 }}>
+          {CRITERIA.map(({ key, Icon, label }) => (
+            <Stack component="li" key={key} direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
+              <Avatar aria-hidden="true" sx={{ width: 40, height: 40, bgcolor: "action.hover", color: "text.secondary" }}>
+                <Icon />
+              </Avatar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  {label}
+                </Typography>
+                <Box sx={{ lineHeight: 1 }}>
+                  <Stars score={item.points[key]} label={`별 다섯 개 중 ${starsOf(item.points[key])}개`} />
+                </Box>
+                <Typography variant="caption" color="textSecondary" component="div">
+                  {facts[key]}
+                </Typography>
+              </Box>
+            </Stack>
+          ))}
+        </Stack>
+        <Button size="small" color="inherit" startIcon={<HelpOutline />} onClick={() => setHowOpen(true)} sx={{ color: "text.secondary", mt: 1, ml: -0.5 }}>
+          별점은 어떻게 매겼나요?
+        </Button>
       </Paper>
-
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-        <Tile Icon={Shield} value={`${w.count}번 중 ${w.count - w.lossCount}번`} label={`${result.windowYears}년씩 모았을 때 손해 없이 끝남`} />
-        <Tile
-          Icon={Umbrella}
-          value={formatPct(w.worst.ret)}
-          color={`${direction(w.worst.ret)}.main`}
-          label={`가장 나빴던 ${result.windowYears}년(${formatMonth(w.worst.start)} 시작)`}
-        />
-        <Tile Icon={SellOutlined} value={formatWon(item.total.avgCost)} label={`평균 매수가(마지막 가격 ${formatWon(item.total.lastPrice)})`} />
-      </Box>
 
       {/* 따로 감싸야 위아래 모서리가 다른 상자처럼 둥글어져요. */}
       <Box>
-        <Accordion variant="outlined" disableGutters slotProps={{ heading: { component: "h2" } }} sx={{ "&::before": { display: "none" } }}>
-          <AccordionSummary expandIcon={<ExpandMore />}>
-            <Typography variant="body2">해마다 숫자로 보기</Typography>
+        <Accordion disableGutters slotProps={{ heading: { component: "h2" } }} sx={[cardSx, { "&::before": { display: "none" } }]}>
+          <AccordionSummary expandIcon={<ExpandMore />} sx={{ px: 2.5 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+              숫자로 더 보기
+            </Typography>
           </AccordionSummary>
           <AccordionDetails sx={{ p: 0 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ px: 2.5, pb: 1 }}>
+              1주당 평균 {formatWon(item.total.avgCost)}에 샀고, 마지막 가격은 1주당 {formatWon(item.total.lastPrice)}이에요.
+            </Typography>
             <TableContainer>
-              <Table size="small" sx={{ "& td, & th": { px: 0.5, fontSize: 13 }, "& tr > :first-child": { pl: 1.5 }, "& tr > :last-child": { pr: 1.5 } }}>
+              <Table size="small" sx={{ "& td, & th": { px: 0.5, fontSize: 13 } }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>언제</TableCell>
+                    <TableCell sx={FIRST}>언제</TableCell>
                     <TableCell align="right">넣은 돈</TableCell>
-                    <TableCell align="right">평가 금액</TableCell>
-                    <TableCell align="right">수익률</TableCell>
+                    <TableCell align="right">그때 가치</TableCell>
+                    <TableCell align="right" sx={LAST}>수익률</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {rows.map((row) => (
                     <TableRow key={row.key}>
-                      <TableCell component="th" scope="row" sx={{ whiteSpace: "nowrap" }}>
+                      <TableCell component="th" scope="row" sx={FIRST}>
                         {row.label}
                       </TableCell>
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -124,7 +166,7 @@ export default function Detail({ result, item, topCount, onBack }) {
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                         {formatKrw(row.value)}
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" sx={LAST}>
                         <Ret value={row.ret} variant="body2" />
                       </TableCell>
                     </TableRow>
@@ -136,39 +178,11 @@ export default function Detail({ result, item, topCount, onBack }) {
         </Accordion>
       </Box>
 
-      <Typography variant="caption" color="textSecondary">
+      <Typography variant="caption" color="textSecondary" sx={{ textAlign: "center" }}>
         {footnote(result)}
       </Typography>
 
-      <HowDialog open={howOpen} onClose={() => setHowOpen(false)} result={result} topCount={topCount} />
+      <HowDialog open={howOpen} onClose={() => setHowOpen(false)} result={result} />
     </Stack>
-  );
-}
-
-function Money({ Icon, label, value }) {
-  return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
-      <Icon color="action" aria-hidden="true" />
-      <Box>
-        <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.2 }}>
-          {label}
-        </Typography>
-        <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>{value}</Typography>
-      </Box>
-    </Stack>
-  );
-}
-
-function Tile({ Icon, value, label, color = "text.primary" }) {
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Icon color="action" aria-hidden="true" />
-      <Typography variant="h6" component="p" sx={{ color }}>
-        {value}
-      </Typography>
-      <Typography variant="caption" color="textSecondary">
-        {label}
-      </Typography>
-    </Paper>
   );
 }

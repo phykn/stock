@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -24,8 +24,8 @@ export default function App({ etfs = ETFS, settings = SETTINGS, load = loadMarke
   const theme = useMemo(() => makeTheme(mode), [mode]);
   const [state, setState] = useState({ status: "loading" });
   const [id, open, close] = useHashId();
-  // 어느 카드나 줄에서 자세히 보기를 열었는지. 돌아왔을 때 그 자리로 되돌아가는 데 써요.
-  const [origin, setOrigin] = useState(null);
+  // 마지막으로 자세히 본 ETF. 돌아왔을 때 그 카드나 줄로 되돌아가는 데 써요.
+  const [origin, setOrigin] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -44,17 +44,9 @@ export default function App({ etfs = ETFS, settings = SETTINGS, load = loadMarke
   // 결과가 없을 때(불러오는 중, 실패)는 설정을 보고, 있을 때는 결과에 적힌 출처를 봐요.
   const fake = result ? isFake(result) : settings.dataSource === "fake";
 
-  const openFrom = useCallback(
-    (nextId, from) => {
-      setOrigin({ id: nextId, from });
-      open(nextId);
-    },
-    [open],
-  );
-
-  // 주소(#이름)로 바로 들어온 경우에도 돌아갈 줄을 기억해요.
+  // 자세히 보기를 연 ETF를 기억해요(주소 #이름으로 바로 들어온 경우도).
   useEffect(() => {
-    if (itemId) setOrigin((prev) => (prev?.id === itemId ? prev : { id: itemId, from: "row" }));
+    if (itemId) setOrigin(itemId);
   }, [itemId]);
 
   useEffect(() => {
@@ -80,9 +72,9 @@ export default function App({ etfs = ETFS, settings = SETTINGS, load = loadMarke
   } else if (!result.ok) {
     view = <Problem result={result} />;
   } else if (item) {
-    view = <Detail result={result} item={item} topCount={settings.topCount} onBack={close} />;
+    view = <Detail result={result} item={item} onBack={close} />;
   } else {
-    view = <Ranking result={result} settings={settings} onOpen={openFrom} origin={origin} />;
+    view = <Ranking result={result} onOpen={open} originId={origin} />;
   }
 
   return (
@@ -100,7 +92,7 @@ function Plain({ fake, children }) {
   return (
     <Stack component="main" spacing={2}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="h5" component="h1" sx={{ flex: 1 }}>
+        <Typography variant="h4" component="h1" sx={{ flex: 1 }}>
           뭘 모을까?
         </Typography>
         {fake && <FakeChip />}

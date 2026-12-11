@@ -54,32 +54,35 @@ export function weightPercents(weights) {
   };
 }
 
-/** 세 기준이 무엇인지. 아이콘 옆에 붙는 설명이에요. */
+/** 세 기준이 무엇인지. 아이콘 옆에 붙는 쉬운 설명이에요(몇 점이 100점인지는 scoreLines에 있어요). */
 export function criteriaTexts(result) {
   const pct = weightPercents(result.weights);
-  const anyProfit = result.items.some((it) => it.total.ret > 0);
-  const best = formatPct(result.profitScale);
+  const years = result.windowYears;
   return {
-    profit: {
-      title: `얼마나 불었나 · 비중 ${pct.profit}%`,
-      body: anyProfit
-        ? `비교 기간 내내 모았을 때의 수익률이에요. 수익률 ${best} 이상이면 100점, 손해면 0점이에요.`
-        : "비교 기간 내내 모았을 때의 수익률이에요. 이번에는 이익이 난 ETF가 없어서 모두 0점이에요.",
-    },
+    profit: { title: "얼마나 불었나", weight: `점수의 ${pct.profit}%`, body: "처음부터 끝까지 모았을 때 돈이 얼마나 불었는지 봐요." },
     steady: {
-      title: `언제 시작했어도 괜찮았나 · 비중 ${pct.steady}%`,
-      body: `시작하는 달을 ${result.windowCount}번 바꿔 가며 ${result.windowYears}년씩 모아 보고, 손해 없이 끝난 비율을 그대로 점수로 써요.`,
+      title: "언제 시작해도 괜찮았나",
+      weight: `점수의 ${pct.steady}%`,
+      body: `시작하는 달을 바꿔 가며 ${years}년씩 ${result.windowCount}번 모아 보고, 그중 몇 번이 손해 없이 끝났는지 봐요.`,
     },
-    worst: {
-      title: `가장 나빴던 ${result.windowYears}년 · 비중 ${pct.worst}%`,
-      body: `그 ${result.windowCount}번 중 가장 나빴던 경우예요. 손해가 없으면 100점, ${formatPct(result.worstFloor)} 이하면 0점이에요.`,
-    },
+    worst: { title: "가장 나빴을 때", weight: `점수의 ${pct.worst}%`, body: `그 ${result.windowCount}번 중 가장 나빴던 ${years}년에 얼마나 잃었는지 봐요.` },
   };
 }
 
-/** "순위는 이렇게 매겼어요"에 들어가는 나머지 설명 */
-export function howLines(result, topCount) {
-  const wanted = Math.max(1, Math.floor(topCount) || 1);
+/** 세 기준이 각각 몇 점이 되는지. "더 자세히" 안에 들어가요. */
+export function scoreLines(result) {
+  const anyProfit = result.items.some((it) => it.total.ret > 0);
+  return [
+    anyProfit
+      ? `얼마나 불었나: 수익률 ${formatPct(result.profitScale)} 이상이면 100점, 손해면 0점이에요.`
+      : "얼마나 불었나: 이번에는 이익이 난 ETF가 없어서 모두 0점이에요.",
+    "언제 시작해도 괜찮았나: 손해 없이 끝난 비율이 그대로 점수예요.",
+    `가장 나빴을 때: 손해가 없으면 100점, ${formatPct(result.worstFloor)} 이하면 0점이에요.`,
+  ];
+}
+
+/** "별점은 이렇게 매겼어요"의 "더 자세히"에 들어가는 설명 */
+export function howLines(result) {
   const lines = [];
   lines.push(
     `장이 열리는 날마다 ${formatKrwExact(result.amount)}어치씩, 달러 가격에 그날 환율을 곱한 원화 가격으로 샀다고 쳐요. 1주가 안 되는 만큼도 살 수 있다고 봐요.`,
@@ -89,12 +92,13 @@ export function howLines(result, topCount) {
   if (result.period.skippedDays) period += ` 일부 ETF만 거래된 ${result.period.skippedDays.toLocaleString("ko-KR")}일은 뺐어요.`;
   if (result.fxLimited) period += ` 환율 기록이 없는 ${result.fxLimited.droppedDays.toLocaleString("ko-KR")}일${result.period.skippedDays ? "도" : "은"} 뺐어요.`;
   lines.push(period);
-  lines.push("세 점수를 비중대로 합친 종합 점수(100점 만점)가 높은 순서예요. 수익률 순서와 다를 수 있어요.");
+  lines.push(...scoreLines(result));
+  lines.push("세 점수를 비중대로 합친 점수(100점 만점)가 높은 순서예요. 별은 20점에 하나씩, 반 개 단위로 보여 줘요.");
   lines.push(
-    `크게 보여 주는 ETF는 1위부터 차례로 최대 ${wanted}개예요. 이익이 났고 ${result.windowYears}년씩 모아 본 ${result.windowCount}번 중 절반 이상이 손해 없이 끝나야 해요. 조건에 못 미치는 ETF가 나오면 거기서 멈춰요.`,
+    `1위는 맨 위에 크게 보여 줘요. 다만 이익이 났고 ${result.windowYears}년씩 모아 본 ${result.windowCount}번 중 절반 이상이 손해 없이 끝났을 때만이에요.`,
   );
   if (result.windowCount > 1) lines.push(`시작하는 달을 바꿔 본 ${result.windowCount}번은 서로 기간이 많이 겹쳐요. 같은 시기를 조금씩 옮겨 본 것이에요.`);
-  lines.push("카드의 작은 그래프는 모으는 동안 수익률(평가 금액 ÷ 넣은 돈)이 움직인 모양이에요.");
+  lines.push("그래프에서 점선은 그때까지 넣은 돈, 실선은 그때그때의 가치예요. 두 선의 틈이 번 돈(또는 잃은 돈)이에요.");
   lines.push("수수료, 세금, 환전 비용은 넣지 않았어요. 배당은 가격에 이미 반영돼 있다고 봐요(배당을 다시 투자한 셈이에요).");
   lines.push("수익은 빨강, 손해는 파랑이에요.");
   return lines;

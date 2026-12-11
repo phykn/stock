@@ -101,7 +101,7 @@ function toRanks(values) {
  * 세 기준의 점수(0~100).
  * - profit: 100점 기준(profitScale) 대비 수익률의 비율. 손해면 0점.
  * - steady: 시작 달을 바꿔 봤을 때 손해 없이 끝난 비율 그대로.
- * - worst : 가장 나빴던 경우가 손해 없음이면 100점, worstFloor(예: -50%) 이하면 0점.
+ * - worst : 가장 나빴을 때가 손해 없음이면 100점, worstFloor(예: -50%) 이하면 0점.
  */
 function toPoints(item, profitScale, worstFloor) {
   return {
@@ -193,7 +193,7 @@ export function analyze(market, settings) {
   }
   const eligible = pool;
 
-  // 4) "언제 시작했어도" 비교에 쓸 적립 기간. 겹치는 기간의 절반까지만, 최대 maxWindowYears년, 최소 1년.
+  // 4) "언제 시작해도" 비교에 쓸 적립 기간. 겹치는 기간의 절반까지만, 최대 maxWindowYears년, 최소 1년.
   const windowYears = Math.max(1, Math.min(Math.floor(settings.maxWindowYears), Math.floor(periodYears / 2)));
 
   // 5) 종목별 계산

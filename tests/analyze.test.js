@@ -10,7 +10,6 @@ const SETTINGS = {
   maxWindowYears: 3,
   weights: { profit: 0.5, steady: 0.25, worst: 0.25 },
   worstFloor: -0.5,
-  topCount: 3,
 };
 
 /** 하루에 rate만큼 꾸준히 변하는 가짜 종목 */
