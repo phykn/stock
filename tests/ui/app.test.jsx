@@ -25,6 +25,10 @@ describe("화면", () => {
     // 카드 안에는 버튼 말고 따로 초점을 받는 곳이 없어요.
     expect(cards[0].querySelectorAll("[tabindex]").length).toBe(1);
     expect(screen.getByText(/장이 열리는 날마다 5만원/)).toBeTruthy();
+    // 아이콘 뜻이 첫 화면에 보이고, 덜 중요한 글은 흐린 색이에요.
+    const legend = screen.getByRole("button", { name: "세 점수가 무슨 뜻인지 보기" });
+    expect(legend.textContent).toBe("수익꾸준함최악일 때");
+    expect(getComputedStyle(screen.getByText(/지어낸 값으로 계산했어요/)).color).toBe("rgba(0, 0, 0, 0.6)");
     expect(rows().length).toBe(7);
     expect(rows()[0].getAttribute("aria-label")).toMatch(/^1위 가짜 /);
     expect(document.body.textContent).not.toMatch(/undefined|NaN/);
@@ -42,6 +46,8 @@ describe("화면", () => {
     expect(screen.getByText("가짜 데이터")).toBeTruthy();
     expect(screen.getAllByText("넣은 돈").length).toBeGreaterThan(0);
     expect(screen.getByText(/평균 매수가/)).toBeTruthy();
+    // 자세히 보기에서도 세 기준 점수가 보여요.
+    expect(screen.getAllByRole("progressbar").length).toBe(3);
     expect(document.body.textContent).not.toMatch(/undefined|NaN/);
     fireEvent.click(screen.getByRole("button", { name: "순위로 돌아가기" }));
     await screen.findByRole("heading", { level: 1, name: "뭘 모을까?" });

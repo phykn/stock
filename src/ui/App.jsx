@@ -80,7 +80,7 @@ export default function App({ etfs = ETFS, settings = SETTINGS, load = loadMarke
   } else if (!result.ok) {
     view = <Problem result={result} />;
   } else if (item) {
-    view = <Detail result={result} item={item} onBack={close} />;
+    view = <Detail result={result} item={item} topCount={settings.topCount} onBack={close} />;
   } else {
     view = <Ranking result={result} settings={settings} onOpen={openFrom} origin={origin} />;
   }
@@ -121,7 +121,7 @@ function Problem({ result }) {
           <Typography variant="subtitle2" component="h2">
             순위에 넣지 않은 ETF
           </Typography>
-          <Typography component="ul" variant="body2" color="text.secondary" sx={{ pl: 2.5, mt: 0.5 }}>
+          <Typography component="ul" variant="body2" color="textSecondary" sx={{ pl: 2.5, mt: 0.5 }}>
             {lines.map((line) => (
               <li key={line}>{line}</li>
             ))}

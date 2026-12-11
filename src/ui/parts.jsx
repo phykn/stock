@@ -1,6 +1,7 @@
 // 두 화면이 같이 쓰는 작은 부품들
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
 import Chip from "@mui/material/Chip";
 import LinearProgress from "@mui/material/LinearProgress";
 import Stack from "@mui/material/Stack";
@@ -13,9 +14,9 @@ import { direction, formatPct } from "./format.js";
 
 /** 순위를 정하는 세 기준과 그 아이콘 */
 export const CRITERIA = [
-  { key: "profit", Icon: TrendingUp, label: "얼마나 불었나" },
-  { key: "steady", Icon: Shield, label: "언제 시작했어도 괜찮았나" },
-  { key: "worst", Icon: Umbrella, label: "가장 나빴던 때" },
+  { key: "profit", Icon: TrendingUp, label: "얼마나 불었나", short: "수익" },
+  { key: "steady", Icon: Shield, label: "언제 시작했어도 괜찮았나", short: "꾸준함" },
+  { key: "worst", Icon: Umbrella, label: "가장 나빴던 때", short: "최악일 때" },
 ];
 
 /** 가짜 데이터라는 표시. 숫자가 나오는 화면마다 붙여요. */
@@ -81,12 +82,32 @@ export function Meters({ points }) {
           <Box key={key} sx={{ display: "flex", alignItems: "center", gap: 0.5, flex: 1, minWidth: 0 }}>
             <Icon fontSize="small" color="action" aria-hidden="true" />
             <ScoreBar value={points[key]} label={`${label} ${score}점`} />
-            <Typography variant="caption" color="text.secondary" aria-hidden="true" sx={{ minWidth: 20, textAlign: "right" }}>
+            <Typography variant="caption" color="textSecondary" aria-hidden="true" sx={{ minWidth: 20, textAlign: "right" }}>
               {score}
             </Typography>
           </Box>
         );
       })}
     </Stack>
+  );
+}
+
+/** 세 아이콘이 무슨 뜻인지 한 줄로. 누르면 자세한 설명이 열려요. */
+export function MetersLegend({ onClick }) {
+  return (
+    <ButtonBase
+      onClick={onClick}
+      aria-label="세 점수가 무슨 뜻인지 보기"
+      sx={{ display: "flex", justifyContent: "center", flexWrap: "wrap", columnGap: 2, rowGap: 0.5, width: "100%", py: 0.5, borderRadius: 1, color: "text.secondary" }}
+    >
+      {CRITERIA.map(({ key, Icon, short }) => (
+        <Box key={key} component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+          <Icon fontSize="small" aria-hidden="true" />
+          <Typography variant="caption" component="span">
+            {short}
+          </Typography>
+        </Box>
+      ))}
+    </ButtonBase>
   );
 }

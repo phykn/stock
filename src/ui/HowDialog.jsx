@@ -37,7 +37,7 @@ export default function HowDialog({ open, onClose, result, topCount }) {
             </ListItem>
           ))}
         </List>
-        <Typography component="ul" variant="body2" color="text.secondary" sx={{ pl: 2.5, mt: 1, "& li": { mb: 0.75 } }}>
+        <Typography component="ul" variant="body2" color="textSecondary" sx={{ pl: 2.5, mt: 1, "& li": { mb: 0.75 } }}>
           {howLines(result, topCount).map((line) => (
             <li key={line}>{line}</li>
           ))}
@@ -47,7 +47,7 @@ export default function HowDialog({ open, onClose, result, topCount }) {
             <Typography variant="subtitle2" component="h3" sx={{ mt: 2 }}>
               순위에 넣지 않은 ETF
             </Typography>
-            <Typography component="ul" variant="body2" color="text.secondary" sx={{ pl: 2.5, mt: 0.5 }}>
+            <Typography component="ul" variant="body2" color="textSecondary" sx={{ pl: 2.5, mt: 0.5 }}>
               {excluded.map((line) => (
                 <li key={line}>{line}</li>
               ))}

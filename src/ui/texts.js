@@ -82,7 +82,7 @@ export function howLines(result, topCount) {
   const wanted = Math.max(1, Math.floor(topCount) || 1);
   const lines = [];
   lines.push(
-    `시장이 열리는 날마다 ${formatKrwExact(result.amount)}어치씩, 달러 가격에 그날 환율을 곱한 원화 가격으로 샀다고 쳐요. 1주가 안 되는 만큼도 살 수 있다고 봐요.`,
+    `장이 열리는 날마다 ${formatKrwExact(result.amount)}어치씩, 달러 가격에 그날 환율을 곱한 원화 가격으로 샀다고 쳐요. 1주가 안 되는 만큼도 살 수 있다고 봐요.`,
   );
   let period = `비교 기간은 ${formatMonth(result.period.start)}부터 ${formatMonth(result.period.end)}까지 ${formatSpan(result.period.years)}이에요. 모든 ETF가 함께 거래된 날만 계산해요.`;
   if (result.limitedBy.length) period += ` 시작은 가장 늦게 생긴 ${result.limitedBy.join(", ")}에 맞췄어요.`;

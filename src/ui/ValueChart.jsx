@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTheme } from "@mui/material/styles";
-import { LineChart } from "@mui/x-charts/LineChart";
+import { LineChart, lineClasses } from "@mui/x-charts/LineChart";
 import { SparkLineChart } from "@mui/x-charts/SparkLineChart";
 import { toUtc } from "../core/dca.js";
 import { formatDate, formatKrw, formatKrwShort } from "./format.js";
@@ -36,7 +36,7 @@ export default function ValueChart({ dates, invested, value, width }) {
       grid={{ horizontal: true }}
       margin={{ left: 0, right: 16, top: 8, bottom: 0 }}
       // 색을 구분하기 어려운 사람도 두 선을 가릴 수 있게 "넣은 돈"은 점선으로 그려요.
-      sx={{ '& .MuiLineElement-root[data-series-id="invested"]': { strokeDasharray: "6 4" } }}
+      sx={{ [`& .${lineClasses.line}[data-series-id="invested"]`]: { strokeDasharray: "6 4" } }}
     />
   );
 }

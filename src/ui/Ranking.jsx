@@ -21,7 +21,7 @@ import { dcaTimeline } from "../core/dca.js";
 import { pickTop } from "../core/top.js";
 import { direction, formatKrwExact, formatPct, formatSpan } from "./format.js";
 import HowDialog from "./HowDialog.jsx";
-import { FakeChip, Meters, RankBadge, Ret, ScoreBar } from "./parts.jsx";
+import { CRITERIA, FakeChip, Meters, MetersLegend, RankBadge, Ret, ScoreBar } from "./parts.jsx";
 import { footnote, isFake } from "./texts.js";
 import { ReturnSpark } from "./ValueChart.jsx";
 
@@ -66,16 +66,19 @@ export default function Ranking({ result, settings, onOpen, origin }) {
       </Stack>
 
       {top.length > 0 ? (
-        <Stack component="ol" spacing={1.5} sx={{ listStyle: "none", p: 0, m: 0 }} aria-label="모으기 좋았던 ETF">
-          {top.map((it) => (
-            <Box component="li" key={it.id}>
-              <PickCard item={it} result={result} onOpen={onOpen} />
-            </Box>
-          ))}
-        </Stack>
+        <Box>
+          <Stack component="ol" spacing={1.5} sx={{ listStyle: "none", p: 0, m: 0, mb: 0.5 }} aria-label="모으기 좋았던 ETF">
+            {top.map((it) => (
+              <Box component="li" key={it.id}>
+                <PickCard item={it} result={result} onOpen={onOpen} />
+              </Box>
+            ))}
+          </Stack>
+          <MetersLegend onClick={() => setHowOpen(true)} />
+        </Box>
       ) : (
         <Alert severity="info" role="status">
-          크게 보여 줄 만한 ETF가 없어요. 1위도 이익이 나지 않았거나, 절반 넘게 손해로 끝났어요.
+          크게 보여 줄 만한 ETF가 없어요. 1위도 이익이 나지 않았거나, {result.windowYears}년씩 모아 본 경우의 절반 넘게 손해로 끝났어요.
         </Alert>
       )}
 
@@ -84,7 +87,7 @@ export default function Ranking({ result, settings, onOpen, origin }) {
           <Typography id="all-title" variant="subtitle2" component="h2">
             전체 순위
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             종합 점수순 · 오른쪽은 수익률
           </Typography>
         </Stack>
@@ -104,13 +107,13 @@ export default function Ranking({ result, settings, onOpen, origin }) {
                       {it.title}
                     </Typography>
                     {it.subtitle && (
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      <Typography variant="caption" color="textSecondary" noWrap component="div">
                         {it.subtitle}
                       </Typography>
                     )}
                     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                       <ScoreBar value={it.score} label={`종합 ${Math.round(it.score)}점`} />
-                      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 34, textAlign: "right" }}>
+                      <Typography variant="caption" color="textSecondary" sx={{ minWidth: 34, textAlign: "right" }}>
                         {Math.round(it.score)}점
                       </Typography>
                     </Stack>
@@ -125,7 +128,7 @@ export default function Ranking({ result, settings, onOpen, origin }) {
       </Box>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           {footnote(result)}
         </Typography>
         {result.excluded.length > 0 && (
@@ -148,7 +151,7 @@ function PickCard({ item, result, onOpen }) {
       <CardActionArea
         data-row-top={item.id}
         onClick={() => onOpen(item.id, "top")}
-        aria-label={`${item.rank}위 ${item.title}, 수익률 ${formatPct(item.total.ret)}, 종합 ${Math.round(item.score)}점, 자세히 보기`}
+        aria-label={`${item.rank}위 ${item.title}, 수익률 ${formatPct(item.total.ret)}, 종합 ${Math.round(item.score)}점(${CRITERIA.map((c) => `${c.short} ${Math.round(item.points[c.key])}점`).join(", ")}), 자세히 보기`}
         sx={{ p: 2 }}
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
@@ -158,14 +161,14 @@ function PickCard({ item, result, onOpen }) {
               {item.title}
             </Typography>
             {item.subtitle && (
-              <Typography variant="caption" color="text.secondary" noWrap component="span" sx={{ display: "block" }}>
+              <Typography variant="caption" color="textSecondary" noWrap component="span" sx={{ display: "block" }}>
                 {item.subtitle}
               </Typography>
             )}
           </Box>
           <Box sx={{ textAlign: "right" }}>
             <Ret value={item.total.ret} variant="h4" />
-            <Typography variant="caption" color="text.secondary" component="span" sx={{ display: "block" }}>
+            <Typography variant="caption" color="textSecondary" component="span" sx={{ display: "block" }}>
               종합 {Math.round(item.score)}점
             </Typography>
           </Box>

@@ -25,6 +25,9 @@ test("그래프: 선 두 개와 눈금이 그려진다", () => {
   expect(ticks).not.toContain("2019");
   for (const t of ticks) expect(t).toMatch(/^202[0-4]$/);
   expect(text).toMatch(/만|억/);
+  // "넣은 돈" 선은 점선이에요(색만으로 구분하지 않게).
+  const investedLine = container.querySelector('path[data-series-id="invested"]');
+  expect(getComputedStyle(investedLine).strokeDasharray).toBe("6 4");
   expect(text).toContain("넣은 돈");
   expect(text).toContain("평가 금액");
   expect(text).not.toMatch(/NaN|undefined/);
