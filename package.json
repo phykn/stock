@@ -1,0 +1,10 @@
+{
+  "name": "stock",
+  "private": true,
+  "type": "module",
+  "description": "매일 같은 원화 금액으로 ETF를 모았다면 어땠을지 비교해서, 뭘 모을지 참고하는 간단한 앱",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8000"
+  }
+}

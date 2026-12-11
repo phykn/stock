@@ -1,0 +1,231 @@
+// 자세히 보기의 그래프: 넣은 돈과 평가 금액이 시간에 따라 어떻게 변했는지.
+// 외부 라이브러리 없이 SVG로 그려요. 마우스·터치·키보드(←/→)로 날짜별 값을 볼 수 있어요.
+
+import { h, s } from "./dom.js";
+import { formatKrw, formatKrwShort, formatPct, formatDate, direction } from "./format.js";
+
+const HEIGHT = 260;
+const PAD = { top: 18, right: 14, bottom: 26, left: 14 };
+
+/** 눈금 3~6개가 나오는 보기 좋은 간격 */
+export function niceStep(max) {
+  const rough = max / 5;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * pow >= rough) return m * pow;
+  return 10 * pow;
+}
+
+/**
+ * @param {{dates: string[], invested: number[], value: number[]}} data
+ * @returns {HTMLElement} 그래프가 든 figure
+ */
+export function createChart(data) {
+  const { dates, invested, value } = data;
+  const n = dates.length;
+  const last = n - 1;
+
+  const plot = h("div", { class: "chart-plot" });
+  const tip = h("div", { class: "chart-tip", hidden: true });
+  plot.append(tip);
+
+  const figure = h(
+    "figure",
+    { class: "chart" },
+    h(
+      "figcaption",
+      { class: "chart-legend" },
+      h("span", { class: "key key-value" }, h("i", {}), "평가 금액(그날 팔면 받는 돈)"),
+      h("span", { class: "key key-invested" }, h("i", {}), "넣은 돈"),
+    ),
+    plot,
+    yearTable(data),
+  );
+
+  let svg = null;
+  let geom = null;
+  let active = null;
+
+  function draw() {
+    const width = Math.max(280, Math.floor(plot.clientWidth || 600));
+    const innerW = width - PAD.left - PAD.right;
+    const innerH = HEIGHT - PAD.top - PAD.bottom;
+    const maxVal = Math.max(...value, invested[last]);
+    const step = niceStep(maxVal);
+    const top = Math.ceil(maxVal / step) * step;
+    const x = (i) => PAD.left + (last ? (i / last) * innerW : 0);
+    const y = (v) => PAD.top + innerH - (v / top) * innerH;
+    geom = { width, innerW, x, y };
+
+    const stride = Math.max(1, Math.ceil(n / 500));
+    const idx = [];
+    for (let i = 0; i < n; i += stride) idx.push(i);
+    if (idx.at(-1) !== last) idx.push(last);
+    const line = (arr) => idx.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(arr[i]).toFixed(1)}`).join("");
+
+    const grid = [];
+    for (let v = 0; v <= top + step / 2; v += step) {
+      grid.push(
+        s("line", { class: v === 0 ? "axis" : "grid", x1: PAD.left, x2: width - PAD.right, y1: y(v), y2: y(v) }),
+        v > 0 && s("text", { class: "tick", x: PAD.left + 2, y: y(v) - 5 }, formatKrwShort(v)),
+      );
+    }
+
+    // 해가 바뀌는 자리에 눈금. 좁으면 한 해씩 건너뛰어요.
+    const yearMarks = [];
+    for (let i = 1; i < n; i++) {
+      if (dates[i].slice(0, 4) !== dates[i - 1].slice(0, 4)) yearMarks.push(i);
+    }
+    const skip = Math.max(1, Math.ceil((yearMarks.length * 46) / innerW));
+    const ticks = yearMarks
+      .filter((_, k) => (yearMarks.length - 1 - k) % skip === 0)
+      .filter((i) => x(i) > PAD.left + 16 && x(i) < width - PAD.right - 16)
+      .map((i) => [
+        s("line", { class: "axis", x1: x(i), x2: x(i), y1: PAD.top + innerH, y2: PAD.top + innerH + 4 }),
+        s("text", { class: "tick tick-x", x: x(i), y: HEIGHT - 6, "text-anchor": "middle" }, dates[i].slice(0, 4)),
+      ]);
+
+    const cross = s(
+      "g",
+      { class: "cross", visibility: "hidden" },
+      s("line", { class: "cross-line", y1: PAD.top, y2: PAD.top + innerH }),
+      s("circle", { class: "dot dot-invested", r: 4 }),
+      s("circle", { class: "dot dot-value", r: 4.5 }),
+    );
+
+    const next = s(
+      "svg",
+      {
+        class: "chart-svg",
+        width,
+        height: HEIGHT,
+        viewBox: `0 0 ${width} ${HEIGHT}`,
+        role: "img",
+        tabindex: 0,
+        "aria-label":
+          `${formatDate(dates[0])}부터 ${formatDate(dates[last])}까지 넣은 돈과 평가 금액 그래프. ` +
+          `마지막 날 넣은 돈 ${formatKrw(invested[last])}, 평가 금액 ${formatKrw(value[last])}. ` +
+          "왼쪽·오른쪽 화살표 키로 날짜별 값을 볼 수 있어요.",
+      },
+      grid,
+      ticks,
+      s("path", { class: "area", d: `${line(value)}L${x(last).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` }),
+      s("path", { class: "line line-invested", d: line(invested) }),
+      s("path", { class: "line line-value", d: line(value) }),
+      s("circle", { class: "dot dot-invested", cx: x(last), cy: y(invested[last]), r: 3.5 }),
+      s("circle", { class: "dot dot-value", cx: x(last), cy: y(value[last]), r: 4.5 }),
+      cross,
+    );
+
+    next.addEventListener("pointermove", (ev) => show(indexAt(ev)));
+    next.addEventListener("pointerdown", (ev) => show(indexAt(ev)));
+    next.addEventListener("pointerleave", (ev) => {
+      if (ev.pointerType === "mouse") hide();
+    });
+    next.addEventListener("focus", () => {
+      if (active === null) show(last);
+    });
+    next.addEventListener("blur", hide);
+    next.addEventListener("keydown", (ev) => {
+      const jump = Math.max(1, Math.round(n / 100));
+      const moves = { ArrowLeft: -jump, ArrowRight: jump, Home: -n, End: n };
+      if (ev.key === "Escape") return hide();
+      if (!(ev.key in moves)) return;
+      ev.preventDefault();
+      show(Math.min(last, Math.max(0, (active ?? last) + moves[ev.key])));
+    });
+
+    if (svg) svg.replaceWith(next);
+    else plot.prepend(next);
+    svg = next;
+    if (active !== null) show(active);
+  }
+
+  function indexAt(ev) {
+    const box = svg.getBoundingClientRect();
+    const ratio = (ev.clientX - box.left - PAD.left) / geom.innerW;
+    return Math.min(last, Math.max(0, Math.round(ratio * last)));
+  }
+
+  function show(i) {
+    active = i;
+    const { x, y, width } = geom;
+    const cross = svg.querySelector(".cross");
+    cross.setAttribute("visibility", "visible");
+    const lineEl = cross.querySelector(".cross-line");
+    lineEl.setAttribute("x1", x(i));
+    lineEl.setAttribute("x2", x(i));
+    const [dotInv, dotVal] = cross.querySelectorAll("circle");
+    dotInv.setAttribute("cx", x(i));
+    dotInv.setAttribute("cy", y(invested[i]));
+    dotVal.setAttribute("cx", x(i));
+    dotVal.setAttribute("cy", y(value[i]));
+
+    const ret = value[i] / invested[i] - 1;
+    tip.replaceChildren(
+      h("p", { class: "tip-date" }, formatDate(dates[i])),
+      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-value" }), h("b", {}, formatKrw(value[i])), " 평가 금액"),
+      h("p", { class: "tip-row" }, h("i", { class: "tip-key tip-key-invested" }), h("b", {}, formatKrw(invested[i])), " 넣은 돈"),
+      h("p", { class: `tip-ret ${direction(ret)}` }, formatPct(ret)),
+    );
+    tip.hidden = false;
+    const tipW = tip.offsetWidth || 170;
+    const leftSide = x(i) > width / 2;
+    const px = leftSide ? x(i) - tipW - 12 : x(i) + 12;
+    tip.style.left = `${Math.min(width - tipW - 4, Math.max(4, px))}px`;
+  }
+
+  function hide() {
+    active = null;
+    tip.hidden = true;
+    svg?.querySelector(".cross")?.setAttribute("visibility", "hidden");
+  }
+
+  let lastWidth = 0;
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      const w = Math.floor(plot.clientWidth);
+      if (w && w !== lastWidth) {
+        lastWidth = w;
+        draw();
+      }
+    }).observe(plot);
+  }
+  // 화면에 붙기 전에도 한 번 그려 둬요(크기를 모르면 기본 폭).
+  draw();
+  return figure;
+}
+
+/** 그래프의 숫자를 표로도 볼 수 있게: 해마다 마지막 거래일 기준 */
+function yearTable({ dates, invested, value }) {
+  const rows = [];
+  for (let i = 0; i < dates.length; i++) {
+    const isYearEnd = i === dates.length - 1 || dates[i + 1].slice(0, 4) !== dates[i].slice(0, 4);
+    if (!isYearEnd) continue;
+    const ret = value[i] / invested[i] - 1;
+    rows.push(
+      h(
+        "tr",
+        {},
+        h("th", { scope: "row" }, i === dates.length - 1 ? formatDate(dates[i]) : `${dates[i].slice(0, 4)}년 말`),
+        h("td", {}, formatKrw(invested[i])),
+        h("td", {}, formatKrw(value[i])),
+        h("td", { class: direction(ret) }, formatPct(ret)),
+      ),
+    );
+  }
+  return h(
+    "details",
+    { class: "chart-table" },
+    h("summary", {}, "해마다 숫자로 보기"),
+    h(
+      "div",
+      { class: "table-scroll" },
+      h(
+        "table",
+        {},
+        h("thead", {}, h("tr", {}, ...["언제", "넣은 돈", "평가 금액", "수익률"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", {}, rows),
+      ),
+    ),
+  );
+}

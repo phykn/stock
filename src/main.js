@@ -1,0 +1,72 @@
+// 앱 시작점: 데이터를 가져와 계산하고, 주소 뒤 #에 따라 화면을 골라 보여 줘요.
+
+import { ETFS } from "./etfs.js";
+import { SETTINGS } from "./settings.js";
+import { loadMarket } from "./data/index.js";
+import { analyze } from "./core/analyze.js";
+import { h } from "./ui/dom.js";
+import { renderRanking, renderDetail, renderProblem } from "./ui/views.js";
+
+const root = document.getElementById("app");
+let result = null;
+let currentId = "";
+
+function show(id, { focus = false } = {}) {
+  const item = result.ok ? result.items.find((it) => it.id === id) : null;
+  currentId = item ? item.id : "";
+  let view;
+  if (!result.ok) view = renderProblem(result);
+  else if (item) view = renderDetail(result, item, { onBack: () => go("") });
+  else view = renderRanking(result, SETTINGS, { onOpen: (next) => go(next) });
+  root.replaceChildren(view);
+  document.title = item ? `${item.title} · 뭘 모을까?` : "뭘 모을까?";
+  if (focus) {
+    window.scrollTo(0, 0);
+    const heading = root.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }
+}
+
+function go(id) {
+  show(id, { focus: true });
+  // 주소 뒤 #에도 남겨서 뒤로 가기와 링크 공유가 되게 해요. 막힌 환경이면 화면만 바꿔요.
+  try {
+    if (idFromHash() !== id) location.hash = id;
+  } catch {
+    /* 주소를 못 바꿔도 화면은 이미 바뀌었어요 */
+  }
+}
+
+function idFromHash() {
+  try {
+    return decodeURIComponent(location.hash.replace(/^#/, ""));
+  } catch {
+    return "";
+  }
+}
+
+async function start() {
+  try {
+    const market = await loadMarket(ETFS, SETTINGS);
+    result = analyze(market, SETTINGS);
+  } catch (err) {
+    root.replaceChildren(
+      h(
+        "main",
+        { class: "page" },
+        h("header", { class: "masthead" }, h("h1", {}, "뭘 모을까?")),
+        h("p", { class: "problem" }, `데이터를 불러오거나 계산하지 못했어요. ${err?.message || ""}`),
+      ),
+    );
+    return;
+  }
+  show(idFromHash());
+  const onNav = () => {
+    const id = idFromHash();
+    if (id !== currentId) show(id, { focus: true });
+  };
+  window.addEventListener("hashchange", onNav);
+}
+
+start();
