@@ -9,7 +9,8 @@ export const FAKE_LAST_DAY = "2026-12-10";
 const SEED = 20261211;
 const DAYS_PER_YEAR = 260;
 
-// 가짜 종목의 성격. 목록의 순서대로 하나씩 쓰고, 종목이 더 많으면 처음부터 다시 돌아가요.
+// 가짜 종목의 성격. 목록의 몇 번째인지로만 정하고(실제 종목과 짝을 맞춘 게 아니에요),
+// 종목이 더 많으면 처음부터 다시 돌아가요.
 // mu: 1년에 기대하는 오름폭, sigma: 1년 출렁임, start: 상장일인 셈 치는 날, price: 첫 가격(달러)
 const PRESETS = [
   { mu: 0.1, sigma: 0.18, start: "2014-01-02", price: 180 },
@@ -94,19 +95,14 @@ export function makeFakeMarket(etfs) {
     return {
       id: `fake-${letter.toLowerCase()}`,
       title: `가짜 ${letter}`,
-      subtitle: "실제 종목 아님",
+      subtitle: "",
       dates: sDates,
       closes,
     };
   });
 
   return {
-    source: {
-      id: "fake",
-      isFake: true,
-      // 실제 시세를 연결하면 화면에 나올 이름들(숫자 없이 이름만 안내용으로 써요)
-      pendingNames: etfs.map((e) => e.ticker),
-    },
+    source: { id: "fake", isFake: true },
     fx: { dates, values: fxValues },
     series,
   };

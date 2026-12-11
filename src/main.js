@@ -16,7 +16,7 @@ function show(id, { focus = false } = {}) {
   currentId = item ? item.id : "";
   let view;
   if (!result.ok) view = renderProblem(result);
-  else if (item) view = renderDetail(result, item, { onBack: () => go("") });
+  else if (item) view = renderDetail(result, item, { onBack: () => go("", { replace: true }) });
   else view = renderRanking(result, SETTINGS, { onOpen: (next) => go(next) });
   root.replaceChildren(view);
   document.title = item ? `${item.title} · 뭘 모을까?` : "뭘 모을까?";
@@ -28,11 +28,14 @@ function show(id, { focus = false } = {}) {
   }
 }
 
-function go(id) {
+function go(id, { replace = false } = {}) {
   show(id, { focus: true });
   // 주소 뒤 #에도 남겨서 뒤로 가기와 링크 공유가 되게 해요. 막힌 환경이면 화면만 바꿔요.
+  // "순위로 돌아가기"는 기록을 새로 쌓지 않고 지금 주소만 바꿔요.
   try {
-    if (idFromHash() !== id) location.hash = id;
+    if (idFromHash() === id) return;
+    if (replace) location.replace(`#${id}`);
+    else location.hash = id;
   } catch {
     /* 주소를 못 바꿔도 화면은 이미 바뀌었어요 */
   }
@@ -50,6 +53,7 @@ async function start() {
   try {
     const market = await loadMarket(ETFS, SETTINGS);
     result = analyze(market, SETTINGS);
+    show(idFromHash());
   } catch (err) {
     root.replaceChildren(
       h(
@@ -61,7 +65,6 @@ async function start() {
     );
     return;
   }
-  show(idFromHash());
   const onNav = () => {
     const id = idFromHash();
     if (id !== currentId) show(id, { focus: true });

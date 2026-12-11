@@ -6,6 +6,9 @@ import { formatKrw, formatKrwShort, formatPct, formatDate, direction } from "./f
 
 const HEIGHT = 260;
 const PAD = { top: 18, right: 14, bottom: 26, left: 14 };
+// 그래프가 이보다 좁으면 날짜별 값을 떠 있는 상자 대신 그래프 위 한 칸에 보여 줘요(손가락에 가리지 않게).
+const NARROW = 440;
+const HINT = "그래프를 누르거나 문지르면 그날의 값이 보여요.";
 
 /** 눈금 3~6개가 나오는 보기 좋은 간격 */
 export function niceStep(max) {
@@ -16,16 +19,16 @@ export function niceStep(max) {
 }
 
 /**
- * @param {{dates: string[], invested: number[], value: number[]}} data
+ * @param {{dates: string[], invested: number[], value: number[], fake?: boolean}} data
  * @returns {HTMLElement} 그래프가 든 figure
  */
 export function createChart(data) {
-  const { dates, invested, value } = data;
+  const { dates, invested, value, fake = false } = data;
   const n = dates.length;
   const last = n - 1;
 
   const plot = h("div", { class: "chart-plot" });
-  const tip = h("div", { class: "chart-tip", hidden: true });
+  const tip = h("div", { class: "chart-tip", hidden: true, "aria-live": "polite", "aria-atomic": "true" });
   plot.append(tip);
 
   const figure = h(
@@ -44,9 +47,12 @@ export function createChart(data) {
   let svg = null;
   let geom = null;
   let active = null;
+  let narrow = false;
 
   function draw() {
     const width = Math.max(280, Math.floor(plot.clientWidth || 600));
+    narrow = width < NARROW;
+    plot.classList.toggle("is-narrow", narrow);
     const innerW = width - PAD.left - PAD.right;
     const innerH = HEIGHT - PAD.top - PAD.bottom;
     const maxVal = Math.max(...value, invested[last]);
@@ -102,6 +108,7 @@ export function createChart(data) {
         role: "img",
         tabindex: 0,
         "aria-label":
+          (fake ? "가짜 데이터. " : "") +
           `${formatDate(dates[0])}부터 ${formatDate(dates[last])}까지 넣은 돈과 평가 금액 그래프. ` +
           `마지막 날 넣은 돈 ${formatKrw(invested[last])}, 평가 금액 ${formatKrw(value[last])}. ` +
           "왼쪽·오른쪽 화살표 키로 날짜별 값을 볼 수 있어요.",
@@ -134,10 +141,15 @@ export function createChart(data) {
       show(Math.min(last, Math.max(0, (active ?? last) + moves[ev.key])));
     });
 
+    // 다시 그려도 보고 있던 날짜와 키보드 초점은 그대로 둬요.
+    const keep = active;
+    const hadFocus = Boolean(svg) && document.activeElement === svg;
     if (svg) svg.replaceWith(next);
     else plot.prepend(next);
     svg = next;
-    if (active !== null) show(active);
+    if (hadFocus) next.focus({ preventScroll: true });
+    if (keep !== null) show(keep);
+    else hide();
   }
 
   function indexAt(ev) {
@@ -168,6 +180,10 @@ export function createChart(data) {
       h("p", { class: `tip-ret ${direction(ret)}` }, formatPct(ret)),
     );
     tip.hidden = false;
+    if (narrow) {
+      tip.style.left = "";
+      return;
+    }
     const tipW = tip.offsetWidth || 170;
     const leftSide = x(i) > width / 2;
     const px = leftSide ? x(i) - tipW - 12 : x(i) + 12;
@@ -176,8 +192,11 @@ export function createChart(data) {
 
   function hide() {
     active = null;
-    tip.hidden = true;
     svg?.querySelector(".cross")?.setAttribute("visibility", "hidden");
+    // 좁은 화면에서는 자리를 비우지 않고 안내 글을 보여 줘요(그래프가 위아래로 움직이지 않게).
+    tip.hidden = !narrow;
+    tip.style.left = "";
+    if (narrow) tip.replaceChildren(h("p", { class: "tip-hint" }, HINT));
   }
 
   let lastWidth = 0;
@@ -206,7 +225,7 @@ function yearTable({ dates, invested, value }) {
       h(
         "tr",
         {},
-        h("th", { scope: "row" }, i === dates.length - 1 ? formatDate(dates[i]) : `${dates[i].slice(0, 4)}년 말`),
+        h("th", { scope: "row" }, i === dates.length - 1 ? "지금" : `${dates[i].slice(0, 4)}년 말`),
         h("td", {}, formatKrw(invested[i])),
         h("td", {}, formatKrw(value[i])),
         h("td", { class: direction(ret) }, formatPct(ret)),

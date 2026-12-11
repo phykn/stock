@@ -13,6 +13,8 @@ test("가짜 시세는 목록 개수만큼, 언제 만들어도 같은 숫자로
   assert.doesNotThrow(() => validateMarket(a));
   assert.equal(a.fx.dates.at(-1), FAKE_LAST_DAY);
   assert.equal(a.source.isFake, true);
+  // 실제 종목 이름은 가짜 시세 어디에도 실려 나가지 않는다
+  for (const e of ETFS) assert.ok(!JSON.stringify(a.source).includes(e.ticker));
 });
 
 test("가짜 시세에는 실제 종목 코드와 이름이 붙지 않는다", () => {
@@ -23,6 +25,7 @@ test("가짜 시세에는 실제 종목 코드와 이름이 붙지 않는다", (
       assert.ok(!s.title.includes(e.name) && !s.subtitle.includes(e.name));
     }
     assert.match(s.title, /^가짜 /);
+    assert.equal(s.subtitle, "");
     assert.match(s.id, /^[a-z0-9-]+$/);
   }
 });

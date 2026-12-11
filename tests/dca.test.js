@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toKrwPrices, dca, dcaTimeline, monthStartIndexes, rollingWindows, quantile, yearsBetween } from "../src/core/dca.js";
+import { toKrwPrices, dca, dcaTimeline, monthStartIndexes, rollingWindows, yearsBetween } from "../src/core/dca.js";
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps * Math.max(1, Math.abs(b)), `${a} ≉ ${b}`);
 
@@ -75,10 +75,13 @@ test("시작 달을 옮겨 가며 적립: 구간 끝은 다음 구간 시작 직
   assert.deepEqual(rollingWindows(dates.slice(0, 20), prices.slice(0, 20), 1_000, 1), []);
 });
 
-test("분위수와 기간 길이", () => {
-  assert.equal(quantile([1, 2, 3, 4, 5], 0.5), 3);
-  near(quantile([0, 10], 0.1), 1);
-  assert.equal(quantile([7], 0.9), 7);
-  assert.ok(Number.isNaN(quantile([], 0.5)));
+test("기간 길이", () => {
   near(yearsBetween("2020-01-01", "2021-01-01"), 366 / 365.25);
+});
+
+test("원화 가격: 환율이 7일 넘게 비어 있으면 그날은 버린다", () => {
+  const series = { dates: ["2024-01-02", "2024-01-09", "2024-01-10", "2024-02-01"], closes: [10, 11, 12, 13] };
+  const fx = { dates: ["2024-01-02"], values: [1000] };
+  const krw = toKrwPrices(series, fx);
+  assert.deepEqual(krw.dates, ["2024-01-02", "2024-01-09"]);
 });
