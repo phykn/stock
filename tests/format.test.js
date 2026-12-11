@@ -43,4 +43,7 @@ test("날짜와 기간", () => {
   assert.equal(formatSpan(8.27), "8년 3개월");
   assert.equal(formatSpan(3), "3년");
   assert.equal(formatSpan(0.5), "6개월");
+  // 윤년 때문에 하루 이틀 모자라게 계산된 "딱 N년"도 N년으로 보여요.
+  assert.equal(formatSpan(2.9995), "3년");
+  assert.equal(formatSpan(2.97), "2년 11개월");
 });

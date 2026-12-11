@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pickTop } from "../src/core/top.js";
-import { excludedLines, howLines, problemMessage, thin, yearRows } from "../src/ui/texts.js";
+import { criteriaTexts, excludedLines, howLines, problemMessage, thin, weightPercents, yearRows } from "../src/ui/texts.js";
 
 const item = (id, ret, okShare) => ({ id, total: { ret }, windows: { okShare } });
 
@@ -13,6 +13,8 @@ test("크게 보여 줄 ETF: 1위부터 차례로, 조건에 못 미치면 거�
   // 1위가 손해거나 절반 넘게 손해로 끝났으면 아무것도 크게 보여 주지 않아요.
   assert.deepEqual(pickTop([item("x", -0.1, 1), item("a", 0.8, 0.8)], 3), []);
   assert.deepEqual(pickTop([item("x", 0.5, 0.49), item("a", 0.8, 0.8)], 3), []);
+  // 수익률이 딱 0이면 이익이 난 것이 아니에요.
+  assert.deepEqual(pickTop([item("x", 0, 1)], 3), []);
 });
 
 test("뺀 ETF 안내 문장", () => {
@@ -29,6 +31,7 @@ test("뺀 ETF 안내 문장", () => {
     "가격이 하루 사이에 너무 크게 바뀐 날이 있어요(가격 기록이 잘못됐을 수 있어요): BBB",
     "계산에 쓸 수 없었어요: CCC",
   ]);
+  assert.deepEqual(excludedLines({ excluded: [{ title: "DDD", reason: "overlap", years: 6 }] }), ["다른 ETF와 겹치는 기간이 2년보다 짧아요: DDD"]);
   assert.deepEqual(excludedLines({ excluded: [] }), []);
 });
 
@@ -65,4 +68,27 @@ test("해마다 표와 점 고르기", () => {
   assert.deepEqual(thin(10, 5), [0, 2, 4, 6, 8, 9]);
   assert.deepEqual(thin(3, 80), [0, 1, 2]);
   assert.deepEqual(thin(0, 80), []);
+});
+
+test("세 기준 설명: 비중과 100점 기준을 있는 그대로 적는다", () => {
+  assert.deepEqual(weightPercents({ profit: 0.5, steady: 0.25, worst: 0.25 }), { profit: 50, steady: 25, worst: 25 });
+  assert.deepEqual(weightPercents({ profit: 2, steady: 1, worst: 1 }), { profit: 50, steady: 25, worst: 25 });
+  const result = {
+    weights: { profit: 0.5, steady: 0.25, worst: 0.25 },
+    items: [{ total: { ret: 0.8 } }, { total: { ret: -0.1 } }],
+    profitScale: 0.8,
+    windowCount: 64,
+    windowYears: 3,
+    worstFloor: -0.5,
+  };
+  const texts = criteriaTexts(result);
+  assert.equal(texts.profit.title, "얼마나 불었나 · 비중 50%");
+  assert.match(texts.profit.body, /수익률 \+80% 이상이면 100점, 손해면 0점/);
+  assert.equal(texts.steady.title, "언제 시작했어도 괜찮았나 · 비중 25%");
+  assert.match(texts.steady.body, /64번 바꿔 가며 3년씩/);
+  assert.equal(texts.worst.title, "가장 나빴던 3년 · 비중 25%");
+  assert.match(texts.worst.body, /-50% 이하면 0점/);
+  // 이익이 난 ETF가 하나도 없으면 100점 기준을 말하지 않아요.
+  const allLoss = criteriaTexts({ ...result, items: [{ total: { ret: -0.2 } }], profitScale: 0.2 });
+  assert.match(allLoss.profit.body, /모두 0점/);
 });

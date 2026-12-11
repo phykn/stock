@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
@@ -17,26 +17,30 @@ import ChevronRight from "@mui/icons-material/ChevronRight";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import PaymentsOutlined from "@mui/icons-material/PaymentsOutlined";
 import PlaylistRemove from "@mui/icons-material/PlaylistRemove";
+import { dcaTimeline } from "../core/dca.js";
 import { pickTop } from "../core/top.js";
 import { direction, formatKrwExact, formatPct, formatSpan } from "./format.js";
 import HowDialog from "./HowDialog.jsx";
 import { FakeChip, Meters, RankBadge, Ret, ScoreBar } from "./parts.jsx";
 import { footnote, isFake } from "./texts.js";
-import { PriceSpark } from "./ValueChart.jsx";
+import { ReturnSpark } from "./ValueChart.jsx";
 
 /** 첫 화면: 크게 보여 주는 1~3위 + 전체 순위 */
-export default function Ranking({ result, settings, onOpen, focusId }) {
+export default function Ranking({ result, settings, onOpen, origin }) {
   const [howOpen, setHowOpen] = useState(false);
   const top = pickTop(result.items, settings.topCount);
 
-  // 자세히 보기에서 돌아오면 보던 줄로 되돌아가요.
+  // 자세히 보기에서 돌아오면 눌렀던 카드나 줄로 되돌아가요.
+  const originId = origin?.id;
+  const originFrom = origin?.from;
   useEffect(() => {
-    if (!focusId) return;
-    const origin = document.querySelector(`[data-row="${focusId}"]`);
-    if (!origin) return;
-    origin.focus({ preventScroll: true });
-    origin.scrollIntoView?.({ block: "center" });
-  }, [focusId]);
+    if (!originId) return;
+    const card = originFrom === "top" ? document.querySelector(`[data-row-top="${originId}"]`) : null;
+    const target = card || document.querySelector(`[data-row="${originId}"]`);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center" });
+  }, [originId, originFrom]);
 
   return (
     <Stack component="main" spacing={2}>
@@ -50,10 +54,10 @@ export default function Ranking({ result, settings, onOpen, focusId }) {
         </IconButton>
       </Stack>
 
-      <Stack direction="row" spacing={2} sx={{ color: "text.secondary", alignItems: "center", flexWrap: "wrap" }}>
+      <Stack direction="row" spacing={2} useFlexGap sx={{ color: "text.secondary", alignItems: "center", flexWrap: "wrap" }}>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
           <PaymentsOutlined fontSize="small" aria-hidden="true" />
-          <Typography variant="body2">매일 {formatKrwExact(result.amount)}</Typography>
+          <Typography variant="body2">장이 열리는 날마다 {formatKrwExact(result.amount)}</Typography>
         </Stack>
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
           <CalendarMonth fontSize="small" aria-hidden="true" />
@@ -70,7 +74,9 @@ export default function Ranking({ result, settings, onOpen, focusId }) {
           ))}
         </Stack>
       ) : (
-        <Alert severity="info">1위도 크게 보여 줄 조건(이익이 나고, 절반 이상 손해 없이 끝남)에 못 미쳤어요.</Alert>
+        <Alert severity="info" role="status">
+          크게 보여 줄 만한 ETF가 없어요. 1위도 이익이 나지 않았거나, 절반 넘게 손해로 끝났어요.
+        </Alert>
       )}
 
       <Box component="section" aria-labelledby="all-title">
@@ -88,7 +94,7 @@ export default function Ranking({ result, settings, onOpen, focusId }) {
               <ListItem key={it.id} disablePadding divider={i < result.items.length - 1}>
                 <ListItemButton
                   data-row={it.id}
-                  onClick={() => onOpen(it.id)}
+                  onClick={() => onOpen(it.id, "row")}
                   aria-label={`${it.rank}위 ${it.title}, 종합 ${Math.round(it.score)}점, 수익률 ${formatPct(it.total.ret)}, 자세히 보기`}
                   sx={{ gap: 1.5, py: 1.25 }}
                 >
@@ -118,7 +124,7 @@ export default function Ranking({ result, settings, onOpen, focusId }) {
         </Paper>
       </Box>
 
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
         <Typography variant="caption" color="text.secondary">
           {footnote(result)}
         </Typography>
@@ -132,34 +138,40 @@ export default function Ranking({ result, settings, onOpen, focusId }) {
   );
 }
 
-/** 크게 보여 주는 카드: 순위, 이름, 수익률, 가격이 움직인 모양, 세 기준 점수 */
+/** 크게 보여 주는 카드: 순위, 이름, 수익률과 종합 점수, 수익률이 움직인 모양, 세 기준 점수 */
 function PickCard({ item, result, onOpen }) {
   const theme = useTheme();
   const dir = direction(item.total.ret);
+  const timeline = useMemo(() => dcaTimeline(item.prices, result.amount), [item, result.amount]);
   return (
     <Card variant="outlined">
       <CardActionArea
         data-row-top={item.id}
-        onClick={() => onOpen(item.id)}
+        onClick={() => onOpen(item.id, "top")}
         aria-label={`${item.rank}위 ${item.title}, 수익률 ${formatPct(item.total.ret)}, 종합 ${Math.round(item.score)}점, 자세히 보기`}
         sx={{ p: 2 }}
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           <RankBadge rank={item.rank} medal />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="h6" component="h2" noWrap>
+            <Typography variant="h6" component="span" noWrap sx={{ display: "block" }}>
               {item.title}
             </Typography>
             {item.subtitle && (
-              <Typography variant="caption" color="text.secondary" noWrap component="div">
+              <Typography variant="caption" color="text.secondary" noWrap component="span" sx={{ display: "block" }}>
                 {item.subtitle}
               </Typography>
             )}
           </Box>
-          <Ret value={item.total.ret} variant="h4" />
+          <Box sx={{ textAlign: "right" }}>
+            <Ret value={item.total.ret} variant="h4" />
+            <Typography variant="caption" color="text.secondary" component="span" sx={{ display: "block" }}>
+              종합 {Math.round(item.score)}점
+            </Typography>
+          </Box>
         </Stack>
-        <Box aria-hidden="true" sx={{ my: 1, pointerEvents: "none" }}>
-          <PriceSpark prices={item.prices} color={theme.palette[dir].main} />
+        <Box component="span" aria-hidden="true" sx={{ display: "block", my: 1, pointerEvents: "none" }}>
+          <ReturnSpark invested={timeline.invested} value={timeline.value} color={theme.palette[dir].main} />
         </Box>
         <Meters points={item.points} />
       </CardActionArea>

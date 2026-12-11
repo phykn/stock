@@ -19,11 +19,14 @@ export default function HowDialog({ open, onClose, result, topCount }) {
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="how-title">
       <DialogTitle id="how-title" sx={{ pr: 7 }}>
         순위는 이렇게 매겼어요
-        <IconButton aria-label="닫기" onClick={onClose} sx={{ position: "absolute", right: 12, top: 12 }}>
-          <Close />
-        </IconButton>
       </DialogTitle>
+      <IconButton aria-label="닫기" onClick={onClose} sx={{ position: "absolute", right: 12, top: 12 }}>
+        <Close />
+      </IconButton>
       <DialogContent dividers>
+        <Typography variant="body2" sx={{ mb: 1, fontWeight: 700 }}>
+          {footnote(result)}
+        </Typography>
         <List disablePadding>
           {CRITERIA.map(({ key, Icon }) => (
             <ListItem key={key} disableGutters alignItems="flex-start">
@@ -51,9 +54,6 @@ export default function HowDialog({ open, onClose, result, topCount }) {
             </Typography>
           </>
         )}
-        <Typography variant="body2" sx={{ mt: 2, fontWeight: 700 }}>
-          {footnote(result)}
-        </Typography>
       </DialogContent>
     </Dialog>
   );

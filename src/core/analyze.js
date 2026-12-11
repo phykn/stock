@@ -185,7 +185,7 @@ export function analyze(market, settings) {
     if (periodYears >= MIN_OVERLAP_YEARS) break;
     // 겹치는 기간이 너무 짧으면 가장 늦게 시작한 종목을 빼고 다시 맞춰 봐요.
     if (late.length && late.length < pool.length && !fxLimited) {
-      late.forEach((e) => exclude(e, "short"));
+      late.forEach((e) => exclude(e, "overlap"));
       pool = pool.filter((e) => !late.includes(e));
       continue;
     }

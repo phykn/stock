@@ -36,9 +36,11 @@ export function useHashId() {
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
   const open = useCallback((next) => {
-    openedHere.current = true;
+    const before = location.hash;
     setId(next);
     location.hash = next;
+    // 주소가 실제로 바뀌었을 때만(기록이 하나 쌓였을 때만) 나중에 뒤로 가기를 써요.
+    openedHere.current = location.hash !== before;
   }, []);
   const close = useCallback(() => {
     setId("");

@@ -28,8 +28,6 @@ export function formatKrwExact(amount) {
   return Math.round(amount) % 10_000 === 0 ? formatKrw(amount) : formatWon(amount);
 }
 
-const ORDINALS = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
-
 /** 그래프 눈금용 짧은 금액. 예) 5,000만, 1.25억 */
 export function formatKrwShort(amount) {
   if (amount === 0) return "0";
@@ -72,8 +70,8 @@ export function formatMonth(dateStr) {
 
 /** 8.27 → "8년 3개월" */
 export function formatSpan(years) {
-  // 2년 11.6개월을 "3년"이라고 하지 않게 내림해요.
-  const months = Math.floor(years * 12 + 1e-6);
+  // 2년 11.6개월을 "3년"이라고 하지 않게 내림해요(윤년 때문에 하루 이틀 모자란 것은 채워 줘요).
+  const months = Math.floor(years * 12 + 0.05);
   const y = Math.floor(months / 12);
   const m = months % 12;
   if (!y) return `${m}개월`;

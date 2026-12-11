@@ -372,3 +372,44 @@ test("순위를 못 낸 결과에도 가짜인지가 들어 있다", () => {
   assert.equal(r.ok, false);
   assert.deepEqual(r.source, { id: "test", isFake: true });
 });
+
+test("겹치는 기간이 너무 짧아서 뺀 종목은 기록이 짧다고 하지 않고 겹침이 짧다고 알려 준다", () => {
+  // late는 제 기록만 보면 2년이 넘지만, 다른 종목들이 며칠 먼저 끝나서 겹치는 기간은 2년이 안 돼요.
+  const r = analyze(
+    market([
+      steady("a", "2016-01-04", "2026-12-03", 0.0003),
+      steady("b", "2016-01-04", "2026-12-03", 0.0002),
+      steady("late", "2024-12-06", "2026-12-10", 0.0003),
+    ]),
+    { ...SETTINGS, minHistoryYears: 2 },
+  );
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.excluded.map((e) => [e.id, e.reason]), [["late", "overlap"]]);
+  assert.deepEqual(r.items.map((it) => it.id), ["a", "b"]);
+});
+
+test("하루 변화 한계: 0.625배 미만이나 1.6배 초과만 뺀다", () => {
+  const ok = steady("ok", "2016-01-04", "2026-12-10", 0.0003);
+  const jump = (ratio) => {
+    const s = steady("x", "2016-01-04", "2026-12-10", 0);
+    const at = s.dates.indexOf("2024-10-10");
+    s.closes = s.closes.map((c, i) => (i >= at ? c * ratio : c));
+    return analyze(market([ok, s]), SETTINGS).excluded.map((e) => e.reason);
+  };
+  assert.deepEqual(jump(0.62), ["suspect"]);
+  assert.deepEqual(jump(1.61), ["suspect"]);
+  assert.deepEqual(jump(0.63), []);
+  assert.deepEqual(jump(1.59), []);
+});
+
+test("worstFloor -1은 받고, 순위를 못 낸 까닭이 겹침일 때도 가짜인지가 들어 있다", () => {
+  const m = market([steady("up", "2016-01-04", "2026-12-10", 0.0004)]);
+  assert.equal(analyze(m, { ...SETTINGS, worstFloor: -1 }).ok, true);
+  const short = analyze(
+    { ...market([steady("up", "2016-01-04", "2026-12-10", 0.0004)]), fx: { dates: weekdays("2026-01-01", "2026-12-10"), values: weekdays("2026-01-01", "2026-12-10").map(() => 1300) } },
+    SETTINGS,
+  );
+  assert.equal(short.ok, false);
+  assert.equal(short.reason, "short-overlap");
+  assert.deepEqual(short.source, { id: "test", isFake: true });
+});

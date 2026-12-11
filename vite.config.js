@@ -10,5 +10,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["tests/ui/**/*.test.jsx"],
     setupFiles: ["tests/ui/setup.js"],
+    // 한국 시간대에서도 그래프 눈금이 맞는지 보려고 시간대를 고정해요.
+    env: { TZ: "Asia/Seoul" },
   },
 });

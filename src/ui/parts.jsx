@@ -4,7 +4,6 @@ import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import LinearProgress from "@mui/material/LinearProgress";
 import Stack from "@mui/material/Stack";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import ScienceOutlined from "@mui/icons-material/ScienceOutlined";
 import Shield from "@mui/icons-material/Shield";
@@ -65,26 +64,27 @@ export function ScoreBar({ value, label }) {
   return (
     <LinearProgress
       variant="determinate"
-      value={Math.max(0, Math.min(100, value))}
+      value={Math.round(Math.max(0, Math.min(100, value)))}
       aria-label={label}
-      sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: "action.hover" }}
+      sx={(theme) => ({ flex: 1, height: 6, borderRadius: 3, bgcolor: theme.palette.mode === "dark" ? "grey.700" : "grey.300" })}
     />
   );
 }
 
-/** 세 기준의 점수를 아이콘과 막대로 */
+/** 세 기준의 점수를 아이콘, 막대, 숫자로. 아이콘 뜻은 ⓘ 안에 있어요. */
 export function Meters({ points }) {
   return (
     <Stack direction="row" spacing={1.5}>
       {CRITERIA.map(({ key, Icon, label }) => {
-        const text = `${label} ${Math.round(points[key])}점`;
+        const score = Math.round(points[key]);
         return (
-          <Tooltip key={key} title={text} enterTouchDelay={0}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flex: 1, minWidth: 0 }}>
-              <Icon fontSize="small" color="action" aria-hidden="true" />
-              <ScoreBar value={points[key]} label={text} />
-            </Box>
-          </Tooltip>
+          <Box key={key} sx={{ display: "flex", alignItems: "center", gap: 0.5, flex: 1, minWidth: 0 }}>
+            <Icon fontSize="small" color="action" aria-hidden="true" />
+            <ScoreBar value={points[key]} label={`${label} ${score}점`} />
+            <Typography variant="caption" color="text.secondary" aria-hidden="true" sx={{ minWidth: 20, textAlign: "right" }}>
+              {score}
+            </Typography>
+          </Box>
         );
       })}
     </Stack>

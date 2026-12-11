@@ -22,7 +22,7 @@ import SellOutlined from "@mui/icons-material/SellOutlined";
 import Shield from "@mui/icons-material/Shield";
 import Umbrella from "@mui/icons-material/Umbrella";
 import { dcaTimeline } from "../core/dca.js";
-import { direction, formatDate, formatKrw, formatKrwExact, formatKrwShort, formatMonth, formatPct, formatWon } from "./format.js";
+import { direction, formatDate, formatKrw, formatKrwExact, formatMonth, formatPct, formatWon } from "./format.js";
 import { FakeChip, Ret } from "./parts.jsx";
 import { footnote, isFake, yearRows } from "./texts.js";
 import ValueChart from "./ValueChart.jsx";
@@ -64,13 +64,13 @@ export default function Detail({ result, item, onBack }) {
           {result.items.length}개 중 {item.rank}위 · 종합 {Math.round(item.score)}점
         </Typography>
         <Ret value={item.total.ret} variant="h3" component="p" />
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap", mt: 1 }}>
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap", mt: 1 }}>
           <Money Icon={SavingsOutlined} label="넣은 돈" value={formatKrw(item.total.invested)} />
           <ArrowForward color="action" aria-hidden="true" />
-          <Money Icon={AccountBalanceWalletOutlined} label="마지막 날" value={formatKrw(item.total.value)} />
+          <Money Icon={AccountBalanceWalletOutlined} label="평가 금액" value={formatKrw(item.total.value)} />
         </Stack>
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-          {formatDate(result.period.start)}부터 {endDate}까지 매일 {formatKrwExact(result.amount)}
+          {formatDate(result.period.start)}부터 {endDate}까지 장이 열리는 날마다 {formatKrwExact(result.amount)}
         </Typography>
       </Paper>
 
@@ -95,7 +95,7 @@ export default function Detail({ result, item, onBack }) {
         </AccordionSummary>
         <AccordionDetails sx={{ p: 0 }}>
           <TableContainer>
-            <Table size="small">
+            <Table size="small" sx={{ "& td, & th": { px: 1 }, "& td:first-of-type, & th:first-of-type": { pl: 2 }, "& td:last-of-type, & th:last-of-type": { pr: 2 } }}>
               <TableHead>
                 <TableRow>
                   <TableCell>언제</TableCell>
@@ -111,10 +111,10 @@ export default function Detail({ result, item, onBack }) {
                       {row.label}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      {formatKrwShort(row.invested)}
+                      {formatKrw(row.invested)}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      {formatKrwShort(row.value)}
+                      {formatKrw(row.value)}
                     </TableCell>
                     <TableCell align="right">
                       <Ret value={row.ret} variant="body2" />
