@@ -1,6 +1,7 @@
 {
   "name": "stock",
   "private": true,
+  "license": "MIT",
   "version": "2.0.0",
   "type": "module",
   "description": "뭘 모을까? 미국 ETF를 매일 조금씩 모았다면 어땠을지 실제 기록으로 보여 주는 모바일 앱",

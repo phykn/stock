@@ -128,3 +128,7 @@ node scripts/make-pictures.mjs
 npm install --no-save wanted-sans
 node scripts/make-font.mjs node_modules/wanted-sans/fonts/variable/WantedSansVariable.ttf
 ```
+
+## 라이선스
+
+코드는 [MIT](LICENSE)라서 자유롭게 써도 돼요. 글꼴은 [SIL OFL 1.1](src/assets/WantedSans-OFL.txt)을 따르고, 시세 기록의 권리는 [자료를 낸 곳](#시세)에 있어요.
