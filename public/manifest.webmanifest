@@ -1,0 +1,19 @@
+{
+  "name": "뭘 모을까?",
+  "short_name": "뭘 모을까",
+  "description": "미국 ETF를 매일 조금씩 모았다면 어땠을지, 실제 기록으로 보여 줘요.",
+  "lang": "ko",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "categories": ["finance", "education"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "내 모으기", "url": "/#/mine", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }]
+}
