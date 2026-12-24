@@ -1,7 +1,36 @@
+<div align="center">
+
+<img src="public/icon.svg" width="88" alt="">
+
 # 뭘 모을까?
 
-미국 ETF를 매일 조금씩 모았다면 어떻게 됐을지, 1999년부터의 실제 가격과 환율로 보여 주는 휴대폰용 웹 앱이에요.
-홈 화면에 추가하면 앱처럼 열리고 인터넷이 없어도 돼요. 사고파는 기능은 없고, 무엇을 사라고 권하지도 않아요.
+**매일 1만원씩 미국 ETF를 모은 100명, 몇 명이 벌고 몇 명이 잃었을까요?**
+
+1999년부터의 실제 가격과 환율로 보여 주는 휴대폰 앱이에요.
+
+### [👉 바로 써 보기](https://moeulkka.vercel.app)
+
+설치도 가입도 필요 없어요
+
+<img src=".github/demo.gif" width="300" alt="기간을 1년에서 20년까지 바꾸고, S&P 500을 눌러 100명의 결과를 보는 모습">
+
+</div>
+
+## 이런 게 달라요
+
+- 🎯 **평균 대신 100명**: "연 10%"가 아니라 "97명 벌고 3명 잃었어요"라고 말해요.
+- 😰 **힘들었던 때도 같이**: 끝에 얼마가 됐는지와 함께, 도중에 얼마나 줄었는지 보여 줘요.
+- 💸 **내 통장 기준**: 환율, 환전 비용, 배당 세금까지 넣어 원화로 계산해요.
+- 🔍 **왜 그런지**: 내가 모으는 것을 적으면 가격, 환율, 비용 가운데 무엇 때문인지 나눠 줘요.
+- 🔒 **내 기록은 내 휴대폰에만**: 가입도 광고도 없고, 인터넷이 끊겨도 열려요.
+
+![고르기, ETF 하나, 내 모으기 화면](.github/screens.png)
+
+사고파는 기능은 없고, 무엇을 사라고 권하지도 않아요. 지난 기록이라 앞으로는 다를 수 있어요.
+
+> **In English**: What happened to 100 people who bought the same US ETF with the same amount of Korean won every day?
+> A tiny installable web app (React, TypeScript, no server storage, works offline) that shows how many gained, how many
+> lost and how bad it got on the way, using real prices and exchange rates since 1999. The app is in Korean.
 
 ## 화면
 
@@ -43,7 +72,7 @@ npm run e2e
 
 ## 배포
 
-Vercel에 저장소를 연결하면 `vercel.json`대로 배포돼요. 따로 넣을 값이나 비밀 키는 없어요.
+`main`에 올리면 Vercel이 `vercel.json`대로 https://moeulkka.vercel.app 에 배포해요. 따로 넣을 값이나 비밀 키는 없어요.
 
 ## 시세
 
@@ -84,6 +113,13 @@ Vercel에 저장소를 연결하면 `vercel.json`대로 배포돼요. 따로 넣
 
 ETF를 더하거나 빼려면 `feed/tickers.js`와 `src/market/etfs.ts`를 고치고 `npm run data`를 실행해요.
 이름이 같은 옛 상품의 가격이 섞여 있으면 `feed/tickers.js`의 `BORN`에 새로 시작한 날을 적어요.
+
+위의 사진과 링크 미리보기 그림은 아래 명령으로 다시 만들어요. [ffmpeg](https://ffmpeg.org)가 필요해요.
+
+```bash
+npm run build
+node scripts/make-pictures.mjs
+```
 
 글꼴은 [Wanted Sans](https://github.com/wanteddev/wanted-sans)(SIL OFL 1.1)에서 쓰는 글자만 골라 담았어요. 화면에 새 글자를 쓰면 다시 만들어요.
 [uv](https://docs.astral.sh/uv/)가 필요해요.

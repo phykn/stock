@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Plugin } from "vite";
 
+/** Only seen by the apps in which a link to this one is shared. */
+const LINK_PREVIEW = "preview.png";
+
 /** Emits sw.js with the list of every file the app needs, versioned by their contents. */
 export function offline(): Plugin {
   let publicDir = "";
@@ -23,7 +26,7 @@ export function offline(): Plugin {
           if (name !== "index.html") files.push(`./${name}`);
         }
         for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
-          if (!entry.isFile() || entry.name.startsWith(".")) continue;
+          if (!entry.isFile() || entry.name.startsWith(".") || entry.name === LINK_PREVIEW) continue;
           const path = join(entry.parentPath, entry.name);
           const name = relative(publicDir, path);
           hash.update(name).update(readFileSync(path));
